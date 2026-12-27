@@ -1,47 +1,133 @@
 import { useState } from "react";
-import { useApp, useAuth } from "../App";
+import { useSearchParams } from "react-router-dom";
+import {
+  Search,
+  MapPin,
+  Heart,
+  Package,
+  Camera,
+  Bike,
+  Speaker,
+  Tent,
+  Wrench,
+  Sofa,
+  LayoutGrid,
+} from "lucide-react";
+import { useApp, useAuth } from "../context/AuthContext";
 import ItemDetailPage from "./ItemDetailPage";
 
-const CATS = ["All","Electronics","Vehicles","Party & Events","Sports & Outdoor","Tools & Equipment","Furniture & Appliances"];
-const ICONS = {
-  Electronics:"📷", Vehicles:"🏍️", "Party & Events":"🎉",
-  "Sports & Outdoor":"⛺", "Tools & Equipment":"🔧", "Furniture & Appliances":"🛋️",
-};
+const CATS = [
+  { name: "All", icon: LayoutGrid },
+  { name: "Electronics", icon: Camera },
+  { name: "Vehicles", icon: Bike },
+  { name: "Party & Events", icon: Speaker },
+  { name: "Sports & Outdoor", icon: Tent },
+  { name: "Tools & Equipment", icon: Wrench },
+  { name: "Furniture & Appliances", icon: Sofa },
+];
+
+function ListingMedia({ item, isWished, onWishClick, onOpen }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = item.images?.[0] || item.image || null;
+
+  return (
+    <div
+      onClick={onOpen}
+      className="relative aspect-[4/3] w-full overflow-hidden bg-[#F3F4F6] cursor-pointer"
+    >
+      {src && !imgFailed ? (
+        <img
+          src={src}
+          alt={item.title}
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center text-gray-400">
+          <Package size={36} strokeWidth={1.4} aria-hidden="true" />
+        </div>
+      )}
+
+      <span
+        className={`absolute top-3 left-3 px-2.5 py-1 text-xs font-medium rounded-md border ${
+          item.isAvailable
+            ? "bg-white/95 text-green-700 border-green-200"
+            : "bg-white/95 text-red-700 border-red-200"
+        }`}
+      >
+        {item.isAvailable ? "Available" : "Booked"}
+      </span>
+
+      <button
+        type="button"
+        aria-label={isWished ? "Remove from wishlist" : "Add to wishlist"}
+        onClick={onWishClick}
+        className={`absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-md border bg-white/95 transition-colors ${
+          isWished
+            ? "border-red-200 text-red-600"
+            : "border-gray-200 text-gray-600 hover:text-gray-900"
+        }`}
+      >
+        <Heart
+          size={16}
+          strokeWidth={1.75}
+          fill={isWished ? "currentColor" : "none"}
+        />
+      </button>
+    </div>
+  );
+}
 
 export default function RentPage({ navigate, openAuth }) {
   const { items, wishlist, toggleWishlist } = useApp();
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [search, setSearch]   = useState("");
-  const [cat, setCat]         = useState("All");
-  const [city, setCity]       = useState("All");
-  const [sortBy, setSortBy]   = useState("newest");
-  const [detailItem, setDetailItem] = useState(null); // ← opens full page
+  const search = searchParams.get("q") || "";
+  const cat = searchParams.get("category") || "All";
+  const city = searchParams.get("city") || "All";
+  const [sortBy, setSortBy] = useState("newest");
+  const [detailItem, setDetailItem] = useState(null);
 
-  const cities = ["All", ...new Set(items.map(i => i.city))];
+  const cities = [
+    "All",
+    ...Array.from(new Set(items.map((i) => i.city).filter(Boolean))).sort(),
+  ];
 
-  let filtered = items.filter(it => {
-    const matchSearch = it.title.toLowerCase().includes(search.toLowerCase()) ||
-                        it.city.toLowerCase().includes(search.toLowerCase());
-    const matchCat  = cat  === "All" || it.category === cat;
-    const matchCity = city === "All" || it.city === city;
-    return matchSearch && matchCat && matchCity;
-  });
+  const syncUrl = (nextQ, nextCat, nextCity) => {
+    const params = new URLSearchParams();
+    if (nextQ.trim()) params.set("q", nextQ.trim());
+    if (nextCat && nextCat !== "All") params.set("category", nextCat);
+    if (nextCity && nextCity !== "All") params.set("city", nextCity);
+    setSearchParams(params, { replace: true });
+  };
 
-  if (sortBy === "price-low")  filtered.sort((a, b) => a.price - b.price);
-  else if (sortBy === "price-high") filtered.sort((a, b) => b.price - a.price);
-  else if (sortBy === "rating")     filtered.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
-  else filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const filtered = items
+    .filter((it) => {
+      const q = search.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        it.title.toLowerCase().includes(q) ||
+        it.city.toLowerCase().includes(q) ||
+        it.category.toLowerCase().includes(q);
+      const matchCat = cat === "All" || it.category === cat;
+      const matchCity = city === "All" || it.city === city;
+      return matchSearch && matchCat && matchCity;
+    })
+    .sort((a, b) => {
+      if (sortBy === "price-low") return Number(a.price) - Number(b.price);
+      if (sortBy === "price-high") return Number(b.price) - Number(a.price);
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
 
-  // If a detail item is selected show full page
   if (detailItem) {
+    const liveItem = items.find((i) => i.id === detailItem.id) || detailItem;
     return (
       <ItemDetailPage
-        item={detailItem}
+        item={liveItem}
         navigate={(page) => {
           setDetailItem(null);
           if (page !== "rent") navigate(page);
-          // if page === "rent" just close detail → back to listing grid
         }}
         openAuth={openAuth}
       />
@@ -49,212 +135,196 @@ export default function RentPage({ navigate, openAuth }) {
   }
 
   return (
-    <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');
-        .rp{padding-top:68px;min-height:100vh;background:#f7f7f7;}
-        .rp-hero{background:linear-gradient(135deg,#FF6B00,#ff9a3c);padding:44px 48px 36px;}
-        .rp-hero h1{font-family:'Syne',sans-serif;font-size:2.2rem;font-weight:800;color:#fff;}
-        .rp-hero p{font-family:'DM Sans',sans-serif;font-size:0.95rem;opacity:0.85;color:#fff;margin-top:6px;}
-        .rp-search-bar{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;}
-        .rp-input{flex:1;min-width:180px;padding:13px 18px;border-radius:50px;border:none;font-family:'DM Sans',sans-serif;font-size:0.92rem;outline:none;background:#181515;color:#fff;}
-        .rp-input::placeholder{color:#999;}
-        .rp-select{padding:13px 18px;border-radius:50px;border:none;font-family:'DM Sans',sans-serif;font-size:0.88rem;outline:none;background:#181515;cursor:pointer;}
+    <div className="min-h-screen w-full bg-[#F8FAFC]">
+      <div className="bg-white border-b border-gray-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+          <h1 className="font-heading text-2xl sm:text-3xl font-semibold text-[#111827]">
+            Browse Items
+          </h1>
+          <p className="mt-1.5 text-sm sm:text-base text-[#4B5563]">
+            Filter available product rentals by keyword, city, and category.
+          </p>
 
-        .rp-cats{display:flex;gap:8px;padding:20px 48px 0;overflow-x:auto;scrollbar-width:none;}
-        .rp-cats::-webkit-scrollbar{display:none;}
-        .rp-cat{padding:8px 18px;border-radius:50px;font-family:'DM Sans',sans-serif;font-size:0.85rem;font-weight:500;cursor:pointer;border:1.5px solid #e7e5ed;background:#fff;transition:all .2s;white-space:nowrap;}
-        .rp-cat.active{background:#FF6B00;color:#fff;border-color:#FF6B00;}
-        .rp-cat:hover:not(.active){border-color:#FF6B00;color:#FF6B00;}
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-[1.5fr_1fr_1fr] gap-3">
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-md border border-gray-300 bg-white focus-within:border-[#09090B] focus-within:ring-2 focus-within:ring-[#09090B]/20">
+              <Search size={17} strokeWidth={1.75} className="text-gray-400 shrink-0" />
+              <input
+                type="text"
+                value={search}
+                aria-label="Search rentals"
+                placeholder="Search cameras, tools, vehicles, or city"
+                onChange={(e) => {
+                  syncUrl(e.target.value, cat, city);
+                }}
+                className="w-full bg-transparent text-sm text-[#111827] placeholder:text-gray-400 outline-none"
+              />
+            </div>
 
-        .rp-bar{display:flex;justify-content:space-between;align-items:center;padding:16px 48px 0;flex-wrap:wrap;gap:8px;}
-        .rp-count{font-family:'DM Sans',sans-serif;font-size:0.88rem;color:#666;}
-        .rp-sort{padding:8px 14px;border:1.5px solid #333;border-radius:20px;font-family:'DM Sans',sans-serif;font-size:0.85rem;outline:none;cursor:pointer;background:#181515;color:#e7e5ed;}
+            <div className="flex items-center gap-2 px-3 py-2.5 rounded-md border border-gray-300 bg-white focus-within:border-[#09090B] focus-within:ring-2 focus-within:ring-[#09090B]/20">
+              <MapPin size={17} strokeWidth={1.75} className="text-gray-400 shrink-0" />
+              <select
+                value={city}
+                aria-label="Filter by city"
+                onChange={(e) => {
+                  syncUrl(search, cat, e.target.value);
+                }}
+                className="w-full bg-transparent text-sm text-[#111827] outline-none"
+              >
+                {cities.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "All" ? "All Cities" : c}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        .rp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:20px;padding:20px 48px 48px;max-width:1300px;margin:0 auto;}
+            <div className="flex items-center px-3 py-2.5 rounded-md border border-gray-300 bg-white focus-within:border-[#09090B] focus-within:ring-2 focus-within:ring-[#09090B]/20">
+              <select
+                value={sortBy}
+                aria-label="Sort listings"
+                onChange={(e) => setSortBy(e.target.value)}
+                className="w-full bg-transparent text-sm text-[#111827] outline-none"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="price-low">Price: Low to High</option>
+                <option value="price-high">Price: High to Low</option>
+              </select>
+            </div>
+          </div>
 
-        /* Card — whole card is now clickable */
-        .rp-card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,0.06);transition:all .2s;cursor:pointer;position:relative;}
-        .rp-card:hover{transform:translateY(-4px);box-shadow:0 8px 30px rgba(0,0,0,0.11);}
-        .rp-card-img{height:185px;display:flex;align-items:center;justify-content:center;font-size:3rem;position:relative;overflow:hidden;}
-        .rp-card-img img{width:100%;height:100%;object-fit:cover;display:block;}
-        .rp-tag{position:absolute;top:10px;left:10px;border-radius:50px;padding:3px 11px;font-family:'DM Sans',sans-serif;font-size:0.72rem;font-weight:600;z-index:2;}
-        .rp-wish{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,0.9);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:1rem;transition:transform .2s;z-index:2;}
-        .rp-wish:hover{transform:scale(1.15);}
-
-        /* "View Details" hover overlay */
-        .rp-card-overlay{
-          position:absolute;inset:0;background:rgba(0,0,0,0);
-          display:flex;align-items:center;justify-content:center;
-          transition:background .2s;pointer-events:none;z-index:1;
-        }
-        .rp-card:hover .rp-card-overlay{background:rgba(0,0,0,0.08);}
-        .rp-card-overlay-txt{
-          background:#FF6B00;color:#fff;
-          padding:8px 20px;border-radius:50px;
-          font-family:'Syne',sans-serif;font-weight:700;font-size:0.85rem;
-          opacity:0;transform:translateY(6px);transition:all .2s;
-        }
-        .rp-card:hover .rp-card-overlay-txt{opacity:1;transform:translateY(0);}
-
-        .rp-body{padding:16px;}
-        .rp-cat-tag{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:#FF6B00;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;}
-        .rp-title{font-family:'Syne',sans-serif;font-weight:700;font-size:0.98rem;color:#1a1a1a;margin-top:3px;}
-        .rp-loc{font-family:'DM Sans',sans-serif;font-size:0.82rem;color:#888;margin-top:3px;}
-        .rp-price{font-family:'Syne',sans-serif;font-weight:800;font-size:1.15rem;color:#FF6B00;margin-top:10px;}
-        .rp-price span{font-size:0.72rem;font-weight:400;color:#aaa;}
-        .rp-meta{display:flex;gap:12px;margin-top:8px;font-family:'DM Sans',sans-serif;font-size:0.78rem;color:#999;}
-        .rp-unavail{display:inline-block;background:#fff0f0;color:#e53e3e;border-radius:50px;padding:3px 11px;font-family:'DM Sans',sans-serif;font-size:0.72rem;font-weight:600;}
-        .rp-view-btn{
-          width:100%;margin-top:12px;padding:10px;
-          background:#fff;color:#FF6B00;
-          border:2px solid #FF6B00;border-radius:50px;
-          font-family:'Syne',sans-serif;font-weight:700;font-size:0.85rem;
-          cursor:pointer;transition:all .2s;
-        }
-        .rp-view-btn:hover{background:#FF6B00;color:#fff;}
-
-        @media(max-width:600px){
-          .rp-hero{padding:32px 20px 28px;}
-          .rp-cats{padding:16px 20px 0;}
-          .rp-bar{padding:12px 20px 0;}
-          .rp-grid{padding:16px 20px 40px;grid-template-columns:1fr;}
-        }
-      `}</style>
-
-      <div className="rp">
-        {/* Header */}
-        <div className="rp-hero">
-          <h1>Rent Items Near You</h1>
-          <p>Browse verified items — click any item to see full details and book</p>
-          <div className="rp-search-bar">
-            <input
-              className="rp-input"
-              placeholder="🔍 Search items, city..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            <select className="rp-select" value={city} onChange={e => setCity(e.target.value)}>
-              {cities.map(c => <option key={c}>{c}</option>)}
-            </select>
+          <div
+            className="mt-5 flex flex-wrap gap-2"
+            role="tablist"
+            aria-label="Filter by category"
+          >
+            {CATS.map((catItem) => {
+              const IconComponent = catItem.icon;
+              const name = catItem.name;
+              const active = cat === name;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => {
+                    syncUrl(search, name, city);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors ${
+                    active
+                      ? "bg-[#111827] text-white border-[#111827]"
+                      : "bg-white text-[#4B5563] border-gray-300 hover:border-gray-400 hover:text-[#111827]"
+                  }`}
+                >
+                  <IconComponent size={14} strokeWidth={1.75} />
+                  <span>{name === "All" ? "All Categories" : name}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
+      </div>
 
-        {/* Category filter */}
-        <div className="rp-cats">
-          {CATS.map(c => (
-            <div key={c} className={`rp-cat ${cat === c ? "active" : ""}`} onClick={() => setCat(c)}>
-              {ICONS[c] || "🔍"} {c}
-            </div>
-          ))}
-        </div>
-
-        {/* Count + sort */}
-        <div className="rp-bar">
-          <div className="rp-count">{filtered.length} items found</div>
-          <select className="rp-sort" value={sortBy} onChange={e => setSortBy(e.target.value)}>
-            <option value="newest">Newest First</option>
-            <option value="rating">Top Rated</option>
-            <option value="price-low">Price: Low to High</option>
-            <option value="price-high">Price: High to Low</option>
-          </select>
-        </div>
-
-        {/* Grid */}
-        <div className="rp-grid">
-          {filtered.length === 0 && (
-            <div style={{ gridColumn:"1/-1", textAlign:"center", padding:"60px 20px", fontFamily:"'DM Sans',sans-serif", color:"#aaa" }}>
-              <div style={{ fontSize:"3rem", marginBottom:12 }}>🔍</div>
-              <div style={{ fontSize:"1.1rem", fontWeight:600, color:"#555" }}>No items found</div>
-              <div style={{ marginTop:6 }}>Try a different search or category</div>
-            </div>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 pb-16">
+        <div className="mb-5 flex items-center justify-between text-sm text-[#4B5563]">
+          <span className="tabular-nums">
+            Showing <strong className="text-[#111827]">{filtered.length}</strong>{" "}
+            {filtered.length === 1 ? "item" : "items"}
+          </span>
+          {(search || cat !== "All" || city !== "All") && (
+            <button
+              type="button"
+              onClick={() => {
+                syncUrl("", "All", "All");
+              }}
+              className="text-xs font-semibold text-[#27272A] hover:text-[#52525B]"
+            >
+              Clear filters
+            </button>
           )}
+        </div>
 
-          {filtered.map(item => {
-            const isWished = wishlist.includes(item.id);
-            const firstImg = item.images?.[0] || item.image || null;
-
-            return (
-              <div
-                className="rp-card"
-                key={item.id}
-                onClick={() => setDetailItem(item)}
-              >
-                {/* Image area */}
-                <div className="rp-card-img" style={{
-                  background: firstImg
-                    ? "transparent"
-                    : item.isAvailable
-                      ? "linear-gradient(135deg,#ffe0cc,#ffb380)"
-                      : "linear-gradient(135deg,#f0f0f0,#e0e0e0)"
-                }}>
-                  {firstImg
-                    ? <img src={firstImg} alt={item.title} />
-                    : <span style={{ fontSize:"3rem" }}>{ICONS[item.category] || "📦"}</span>
-                  }
-
-                  {/* Rating / New badge */}
-                  {item.rating !== "New"
-                    ? <span className="rp-tag" style={{ background:"#fff3e0", color:"#e65100" }}>⭐ {item.rating}</span>
-                    : <span className="rp-tag" style={{ background:"#e8f5e9", color:"#2e7d32" }}>🆕 New</span>
-                  }
-
-                  {/* Multi-image indicator */}
-                  {item.images?.length > 1 && (
-                    <span style={{
-                      position:"absolute", bottom:10, right:10, zIndex:2,
-                      background:"rgba(0,0,0,0.55)", color:"#fff",
-                      borderRadius:50, padding:"2px 9px",
-                      fontFamily:"'DM Sans',sans-serif", fontSize:"0.72rem"
-                    }}>
-                      📷 {item.images.length}
-                    </span>
-                  )}
-
-                  {/* Wishlist button */}
-                  <button
-                    className="rp-wish"
-                    onClick={e => {
+        {filtered.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-gray-300 bg-white py-16 px-6 text-center">
+            <Package size={36} strokeWidth={1.4} className="mx-auto text-gray-400" />
+            <h2 className="mt-3 font-heading text-lg font-semibold text-[#111827]">
+              No items match your filters
+            </h2>
+            <p className="mt-1 text-sm text-[#4B5563]">
+              Try clearing your search keyword or switching to another category.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filtered.map((item) => {
+              const isWished = wishlist.includes(item.id);
+              return (
+                <article
+                  key={item.id}
+                  className="group rounded-lg border border-[#E5E7EB] bg-white overflow-hidden transition-all hover:border-gray-300 hover:shadow-md flex flex-col"
+                >
+                  <ListingMedia
+                    item={item}
+                    isWished={isWished}
+                    onOpen={() => setDetailItem(item)}
+                    onWishClick={(e) => {
                       e.stopPropagation();
-                      if (!user) { openAuth("login"); return; }
+                      if (!user) {
+                        openAuth("login");
+                        return;
+                      }
                       toggleWishlist(item.id);
                     }}
-                  >
-                    {isWished ? "❤️" : "🤍"}
-                  </button>
+                  />
 
-                  {/* Hover overlay */}
-                  <div className="rp-card-overlay">
-                    <div className="rp-card-overlay-txt">View Details →</div>
-                  </div>
-                </div>
+                  <div className="p-5 flex flex-col flex-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-[#27272A]">
+                      {item.category}
+                    </span>
+                    <h2
+                      onClick={() => setDetailItem(item)}
+                      className="mt-1 font-heading text-base font-semibold text-[#111827] cursor-pointer hover:text-[#27272A] transition-colors"
+                    >
+                      {item.title}
+                    </h2>
+                    <p className="mt-1 text-sm text-[#4B5563]">
+                      {item.city} · {item.condition}
+                    </p>
 
-                {/* Card body */}
-                <div className="rp-body">
-                  <div className="rp-cat-tag">{ICONS[item.category]} {item.category}</div>
-                  <div className="rp-title">{item.title}</div>
-                  <div className="rp-loc">📍 {item.city} · {item.condition} condition</div>
-                  <div className="rp-price">₹{item.price} <span>/day · ₹{item.deposit} deposit</span></div>
-                  <div className="rp-meta">
-                    <span>🔄 {item.rentCount || 0} rented</span>
-                    <span>👤 {item.ownerName}</span>
-                  </div>
-                  {!item.isAvailable && item.rentedTill && (
-                    <div style={{ marginTop:8 }}>
-                      <span className="rp-unavail">
-                        🔴 Unavailable till {new Date(item.rentedTill).toLocaleDateString("en-IN")}
-                      </span>
+                    {!item.isAvailable && item.rentedTill && (
+                      <p className="mt-2 text-xs text-red-700 font-medium">
+                        Unavailable till{" "}
+                        {new Date(item.rentedTill).toLocaleDateString("en-IN")}
+                      </p>
+                    )}
+
+                    <div className="mt-auto pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-base font-semibold text-[#111827] tabular-nums">
+                          ₹{item.price}
+                        </span>
+                        <span className="text-xs text-[#4B5563]"> / day</span>
+                        <p className="text-xs text-gray-500 tabular-nums mt-0.5">
+                          ₹{item.deposit} deposit
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDetailItem(item)}
+                        className={`px-4 py-2 text-xs font-semibold rounded-md transition-colors ${
+                          item.isAvailable
+                            ? "bg-[#09090B] text-white hover:bg-[#27272A]"
+                            : "bg-white text-[#111827] border border-gray-300 hover:bg-gray-50"
+                        }`}
+                      >
+                        {item.isAvailable ? "View & Book" : "Details"}
+                      </button>
                     </div>
-                  )}
-                  <button className="rp-view-btn">
-                    {item.isAvailable ? "View Details & Book →" : "View Details"}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
-    </>
+    </div>
   );
 }
