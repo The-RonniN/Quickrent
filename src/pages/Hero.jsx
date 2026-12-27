@@ -1,529 +1,609 @@
-// import { useApp, useAuth } from "../App";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Search,
+  MapPin,
+  ReceiptText,
+  ShieldCheck,
+  LockKeyhole,
+  Camera,
+  Bike,
+  Speaker,
+  Tent,
+  Wrench,
+  Sofa,
+  Package,
+  ArrowRight,
+  ChevronDown,
+  Check,
+} from "lucide-react";
+import { useApp, useAuth } from "../context/AuthContext";
+import GhostFibers from "../components/backgrounds/GhostFibers";
 
-// const CATEGORY_ICONS = {
-//   "Electronics": "📷", "Vehicles": "🏍️", "Party & Events": "🎉",
-//   "Sports & Outdoor": "⛺", "Tools & Equipment": "🔧", "Furniture & Appliances": "🛋️",
-// };
+const CATEGORIES = [
+  { name: "Electronics", icon: Camera },
+  { name: "Vehicles", icon: Bike },
+  { name: "Party & Events", icon: Speaker },
+  { name: "Sports & Outdoor", icon: Tent },
+  { name: "Tools & Equipment", icon: Wrench },
+  { name: "Furniture & Appliances", icon: Sofa },
+];
 
-// export default function Hero({ navigate }) {
-//   const { items } = useApp();
-//   const { user } = useAuth();
+const VALUE_PROPS = [
+  {
+    icon: ReceiptText,
+    title: "Transparent Daily Rates",
+    desc: "Every listing clearly shows daily rent, refundable security deposit, and the 2% service fee before you book.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Verified Local Listings",
+    desc: "Each product includes condition grading, clear city location, and availability status from local owners.",
+  },
+  {
+    icon: LockKeyhole,
+    title: "Secure Razorpay Checkout",
+    desc: "Confirm dates, review delivery or pickup details, and generate itemized digital invoices from your dashboard.",
+  },
+];
 
-//   const topItems = [...items].sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating)).slice(0, 10);
-//   const marqueeItems = [...topItems, ...topItems]; // duplicate for infinite scroll
+const FAQS = [
+  {
+    q: "How do refundable security deposits work?",
+    a: "Each item owner sets a refundable deposit amount shown upfront on the listing. The deposit is returned after the item is returned on time and inspected in the same condition.",
+  },
+  {
+    q: "What happens if I need to cancel or change dates?",
+    a: "Reach out to the item owner or contact support@quickrent.in with your order ID as early as possible before pickup so the dates can be updated or cancelled.",
+  },
+  {
+    q: "Can both renters and owners use the same account?",
+    a: "Yes. You can switch between Renter mode and Lister mode anytime from your account dashboard settings.",
+  },
+  {
+    q: "How are pickup and delivery handled?",
+    a: "You can choose Home Delivery or Self Pickup during checkout. After booking confirmation, contact details and fulfillment timing appear on your Invoice and Receipt.",
+  },
+  {
+    q: "Are there any hidden brokerage charges?",
+    a: "No. Renters see the daily rate multiplied by rental days, the delivery fee if selected, the refundable deposit, and a flat 2% platform fee before confirming.",
+  },
+  {
+    q: "Where can I download my invoice and receipt?",
+    a: "Open your Dashboard from the top menu to view active and past bookings and download or print an itemized Tax Invoice and Payment Receipt anytime.",
+  },
+];
 
-//   return (
-//     <>
-//       <style>{`
-//         @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap');
-//         @keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
-//         @keyframes scrollB{0%,100%{transform:translateY(0);opacity:1}80%{transform:translateY(8px);opacity:0.3}}
-//         @keyframes marqueeScroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+function ItemCardMedia({ item }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = item.images?.[0] || item.image || null;
 
-//         .hero{min-height:100vh;background:#FF6B00;display:flex;flex-direction:column;justify-content:center;padding:120px 48px 80px;position:relative;overflow:hidden;}
-//         .hero::before{content:'';position:absolute;top:-100px;right:-100px;width:500px;height:500px;border-radius:50%;background:rgba(255,255,255,0.06);pointer-events:none;}
-//         .hero::after{content:'';position:absolute;bottom:-150px;right:200px;width:350px;height:350px;border-radius:50%;background:rgba(255,255,255,0.04);pointer-events:none;}
+  if (!src || imgFailed) {
+    return (
+      <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#F3F4F6] text-gray-400">
+        <Package size={36} strokeWidth={1.4} aria-hidden="true" />
+      </div>
+    );
+  }
 
-//         .h-tag{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,0.15);color:#fff;padding:6px 16px;border-radius:50px;font-family:'DM Sans',sans-serif;font-size:0.83rem;font-weight:500;margin-bottom:26px;width:fit-content;animation:fadeUp .6s both;}
-//         .h-tag span{width:7px;height:7px;border-radius:50%;background:#fff;display:block;}
-//         .h-title{font-family:'Syne',sans-serif;font-weight:800;font-size:clamp(3rem,8vw,6.5rem);color:#fff;line-height:1;letter-spacing:-2px;animation:fadeUp .6s .1s both;}
-//         .h-title .dark{color:#1a1a1a;}
-//         .h-sub{font-family:'DM Sans',sans-serif;font-size:1.1rem;color:rgba(255,255,255,0.82);margin-top:22px;font-weight:300;max-width:460px;line-height:1.65;animation:fadeUp .6s .2s both;}
-//         .h-actions{display:flex;gap:14px;margin-top:44px;flex-wrap:wrap;animation:fadeUp .6s .3s both;}
-//         .h-btn1{padding:15px 34px;background:#1a1a1a;color:#fff;border:none;border-radius:50px;font-family:'Syne',sans-serif;font-weight:700;font-size:0.97rem;cursor:pointer;transition:all .2s;}
-//         .h-btn1:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(0,0,0,0.28);}
-//         .h-btn2{padding:15px 34px;background:rgba(255,255,255,0.15);color:#fff;border:2px solid rgba(255,255,255,0.38);border-radius:50px;font-family:'Syne',sans-serif;font-weight:600;font-size:0.97rem;cursor:pointer;transition:all .2s;}
-//         .h-btn2:hover{background:rgba(255,255,255,0.25);transform:translateY(-2px);}
-//         .h-stats{display:flex;gap:48px;margin-top:64px;flex-wrap:wrap;animation:fadeUp .6s .4s both;}
-//         .h-stat-num{font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:#fff;line-height:1;}
-//         .h-stat-lbl{font-family:'DM Sans',sans-serif;font-size:0.82rem;color:rgba(255,255,255,0.65);margin-top:3px;}
-
-//         /* Float cards */
-//         .h-floats{position:absolute;right:5%;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;animation:fadeUp .7s .5s both;}
-//         .h-card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 8px 32px rgba(0,0,0,0.10);min-width:230px;transition:transform .2s;}
-//         .h-card:hover{transform:translateY(-3px);}
-//         .h-card-lbl{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:#aaa;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;}
-//         .h-card-val{font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:700;color:#1a1a1a;}
-//         .h-card-sub{font-family:'DM Sans',sans-serif;font-size:0.78rem;color:#888;margin-top:2px;}
-//         .h-badge{display:inline-block;border-radius:50px;padding:2px 10px;font-size:0.72rem;font-weight:600;margin-top:7px;}
-
-//         /* Scroll hint */
-//         .h-scroll{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:7px;animation:fadeUp .6s .8s both;}
-//         .h-scroll span{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:2px;}
-//         .h-scroll-dot{width:22px;height:38px;border:2px solid rgba(255,255,255,0.38);border-radius:11px;display:flex;justify-content:center;padding-top:5px;}
-//         .h-scroll-dot::after{content:'';width:4px;height:7px;background:#fff;border-radius:2px;animation:scrollB 1.5s infinite;}
-
-//         /* Marquee */
-//         .marquee-section{background:#1a1a1a;padding:20px 0;overflow:hidden;}
-//         .marquee-label{font-family:'DM Sans',sans-serif;font-size:0.7rem;color:#666;text-transform:uppercase;letter-spacing:2px;text-align:center;margin-bottom:12px;}
-//         .marquee-track{display:flex;animation:marqueeScroll 30s linear infinite;}
-//         .marquee-track:hover{animation-play-state:paused;}
-//         .marquee-item{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.05);border-radius:50px;padding:10px 20px;margin:0 8px;white-space:nowrap;cursor:pointer;transition:background .2s;flex-shrink:0;}
-//         .marquee-item:hover{background:rgba(255,107,0,0.2);}
-//         .marquee-icon{font-size:1.2rem;}
-//         .marquee-info{}
-//         .marquee-title{font-family:'Syne',sans-serif;font-size:0.85rem;font-weight:700;color:#fff;}
-//         .marquee-price{font-family:'DM Sans',sans-serif;font-size:0.75rem;color:#FF6B00;font-weight:600;}
-//         .marquee-rating{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:#888;margin-left:4px;}
-
-//         /* Feature strip */
-//         .feature-strip{background:#fff;padding:24px 48px;display:flex;gap:40px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #f0f0f0;}
-//         .feature-item{display:flex;align-items:center;gap:10px;font-family:'DM Sans',sans-serif;font-size:0.87rem;color:#555;}
-//         .feature-icon{width:34px;height:34px;background:#fff5ee;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1rem;}
-
-//         /* Categories section */
-//         .cats-section{padding:56px 48px;max-width:1200px;margin:0 auto;}
-//         .section-title{font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;color:#1a1a1a;margin-bottom:6px;}
-//         .section-sub{font-family:'DM Sans',sans-serif;font-size:0.9rem;color:#888;margin-bottom:32px;}
-//         .cats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;}
-//         .cat-card{background:#fff;border-radius:16px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .2s;box-shadow:0 2px 12px rgba(0,0,0,0.05);border:2px solid transparent;}
-//         .cat-card:hover{border-color:#FF6B00;transform:translateY(-3px);box-shadow:0 6px 24px rgba(255,107,0,0.12);}
-//         .cat-icon{font-size:2.2rem;margin-bottom:10px;}
-//         .cat-name{font-family:'Syne',sans-serif;font-weight:700;font-size:0.88rem;color:#1a1a1a;}
-//         .cat-count{font-family:'DM Sans',sans-serif;font-size:0.75rem;color:#aaa;margin-top:3px;}
-
-//         @media(max-width:900px){.h-floats{display:none;}.h-stats{gap:28px;}}
-//         @media(max-width:600px){
-//           .hero{padding:100px 24px 70px;}
-//           .feature-strip{padding:20px 24px;gap:20px;}
-//           .cats-section{padding:40px 24px;}
-//           .h-actions{gap:10px;}
-//           .h-btn1,.h-btn2{padding:13px 24px;font-size:0.9rem;}
-//         }
-//       `}</style>
-
-//       {/* Hero */}
-//       <section className="hero">
-//         <div className="h-tag"><span />Tap. Rent. Return. Repeat.</div>
-//         <h1 className="h-title">TAP. RENT.<br /><span className="dark">MOVE.</span> NOW!</h1>
-//         <p className="h-sub">Borrow anything from anyone around you. Cameras, bikes, tools, party gear — rent for a day, not forever.</p>
-
-//         <div className="h-actions">
-//           {(!user || user.role === "renter" || user.role === "lister") && (
-//             <button className="h-btn1" onClick={() => navigate("rent")}>Browse Items →</button>
-//           )}
-//           {user?.role === "lister" && (
-//             <button className="h-btn2" onClick={() => navigate("list")}>List Your Item</button>
-//           )}
-//           {!user && (
-//             <button className="h-btn2" onClick={() => navigate("rent")}>Explore Items</button>
-//           )}
-//         </div>
-
-//         <div className="h-stats">
-//           {[["500+","Items Available"],["98%","Happy Renters"],["6","Categories"],["₹200","Starting from/day"]].map(([n,l]) => (
-//             <div key={l}><div className="h-stat-num">{n}</div><div className="h-stat-lbl">{l}</div></div>
-//           ))}
-//         </div>
-
-//         {/* Float cards */}
-//         <div className="h-floats">
-//           <div className="h-card">
-//             <div className="h-card-lbl">🔥 Most Rented Today</div>
-//             <div className="h-card-val">Sony A7III Camera</div>
-//             <div className="h-card-sub">₹800/day · Pune</div>
-//             <span className="h-badge" style={{ background:"#e8f5e9", color:"#2e7d32" }}>⭐ 4.8 Rating</span>
-//           </div>
-//           <div className="h-card">
-//             <div className="h-card-lbl">✨ Newly Listed</div>
-//             <div className="h-card-val">GoPro Hero 12</div>
-//             <div className="h-card-sub">₹500/day · Goa</div>
-//             <span className="h-badge" style={{ background:"#fff3e0", color:"#e65100" }}>🆕 Just Added</span>
-//           </div>
-//         </div>
-
-//         <div className="h-scroll">
-//           <div className="h-scroll-dot" />
-//           <span>Scroll</span>
-//         </div>
-//       </section>
-
-//       {/* Marquee — Top Rated Items */}
-//       <div className="marquee-section">
-//         <div className="marquee-label">⭐ Top Rated Items</div>
-//         <div className="marquee-track">
-//           {marqueeItems.map((item, i) => (
-//             <div className="marquee-item" key={i} onClick={() => navigate("rent")}>
-//               <span className="marquee-icon">{CATEGORY_ICONS[item.category] || "📦"}</span>
-//               <div className="marquee-info">
-//                 <div className="marquee-title">{item.title}</div>
-//                 <div className="marquee-price">₹{item.price}/day <span className="marquee-rating">⭐ {item.rating}</span></div>
-//               </div>
-//             </div>
-//           ))}
-//         </div>
-//       </div>
-
-//       {/* Feature strip */}
-//       <div className="feature-strip">
-//         {[["⚡","Instant Booking"],["🔐","Verified Owners"],["📍","Multiple Cities"],["💬","24/7 Support"],["🚫","Zero Brokerage"],["🧾","Digital Receipt"]].map(([ic,txt]) => (
-//           <div className="feature-item" key={txt}>
-//             <div className="feature-icon">{ic}</div>{txt}
-//           </div>
-//         ))}
-//       </div>
-
-//       {/* Categories */}
-//       <div className="cats-section">
-//         <div className="section-title">Browse by Category</div>
-//         <div className="section-sub">Find exactly what you need across 6 categories</div>
-//         <div className="cats-grid">
-//           {Object.entries(CATEGORY_ICONS).map(([name, icon]) => {
-//             const count = items.filter(it => it.category === name && it.isAvailable).length;
-//             return (
-//               <div className="cat-card" key={name} onClick={() => navigate("rent")}>
-//                 <div className="cat-icon">{icon}</div>
-//                 <div className="cat-name">{name}</div>
-//                 <div className="cat-count">{count} available</div>
-//               </div>
-//             );
-//           })}
-//         </div>
-//       </div>
-//     </>
-//   );
-//   //this component is getting too big, can split into smaller ones if needed in future
-// }
-
-//-----------------------------------------------------------------------------------
-//uddated hero page form tushar.
-
-import { useApp, useAuth } from "../App";
-
-const CATEGORY_ICONS = {
-  Electronics: "📷",
-  Vehicles: "🏍️",
-  "Party & Events": "🎉",
-  "Sports & Outdoor": "⛺",
-  "Tools & Equipment": "🔧",
-  "Furniture & Appliances": "🛋️",
-};
+  return (
+    <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3F4F6]">
+      <img
+        src={src}
+        alt={item.title}
+        onError={() => setImgFailed(true)}
+        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+      />
+    </div>
+  );
+}
 
 export default function Hero({ navigate }) {
   const { items } = useApp();
   const { user } = useAuth();
+  const routerNavigate = useNavigate();
 
-  const topItems = [...items]
-    .sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating))
-    .slice(0, 10);
-  const marqueeItems = [...topItems, ...topItems]; // duplicate for infinite scroll
+  const [keyword, setKeyword] = useState("");
+  const [city, setCity] = useState("");
+  const [category, setCategory] = useState("");
+  const [openFaq, setOpenFaq] = useState(0);
+
+  const cities = Array.from(
+    new Set(items.map((item) => item.city).filter(Boolean)),
+  ).sort();
+
+  const featuredItems = items.slice(0, 6);
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (keyword.trim()) params.set("q", keyword.trim());
+    if (city) params.set("city", city);
+    if (category) params.set("category", category);
+    const qs = params.toString();
+    routerNavigate(qs ? `/rent?${qs}` : "/rent");
+  };
 
   return (
-    <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap');
-        @keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
-        @keyframes scrollB{0%,100%{transform:translateY(0);opacity:1}80%{transform:translateY(8px);opacity:0.3}}
-        @keyframes marqueeScroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+    <div className="w-full bg-white text-[#09090B]">
+      {/* 1. Dark Obsidian Hero + GhostFibers */}
+      <section
+        id="qr-hero-section"
+        className="relative overflow-hidden bg-[#09090B] text-white min-h-[100svh] flex items-center"
+      >
+        <GhostFibers speed={1} opacity={0.9} />
 
-        .hero{min-height:100vh;background:#FF6B00;display:flex;flex-direction:column;justify-content:center;padding:120px 48px 80px;position:relative;overflow:hidden;}
-        .hero::before{content:'';position:absolute;top:-100px;right:-100px;width:500px;height:500px;border-radius:50%;background:rgba(255,255,255,0.06);pointer-events:none;}
-        .hero::after{content:'';position:absolute;bottom:-150px;right:200px;width:350px;height:350px;border-radius:50%;background:rgba(255,255,255,0.04);pointer-events:none;}
+        <div className="relative z-10 w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 sm:pt-32 sm:pb-24">
+          <div className="max-w-4xl">
+            <h1 className="font-heading text-4xl sm:text-6xl lg:text-[4.5rem] font-bold tracking-tight leading-[1.03] text-white">
+              TAP. RENT.
+              <br />
+              <span className="text-[#A1A1AA]">MOVE.</span> NOW!
+            </h1>
+            <p className="mt-5 text-base sm:text-lg text-[#A1A1AA] leading-relaxed max-w-2xl">
+              Borrow anything from anyone around you. Cameras, bikes, tools, and
+              event gear at clear daily rates.
+            </p>
+          </div>
 
-        .h-tag{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,0.15);color:#fff;padding:6px 16px;border-radius:50px;font-family:'DM Sans',sans-serif;font-size:0.83rem;font-weight:500;margin-bottom:26px;width:fit-content;animation:fadeUp .6s both;}
-        .h-tag span{width:7px;height:7px;border-radius:50%;background:#fff;display:block;}
-        .h-title{font-family:'Syne',sans-serif;font-weight:800;font-size:clamp(3rem,8vw,6.5rem);color:#fff;line-height:1;letter-spacing:-2px;animation:fadeUp .6s .1s both;}
-        .h-title .dark{color:#1a1a1a;}
-        .h-sub{font-family:'DM Sans',sans-serif;font-size:1.1rem;color:rgba(255,255,255,0.82);margin-top:22px;font-weight:300;max-width:460px;line-height:1.65;animation:fadeUp .6s .2s both;}
-        .h-actions{display:flex;gap:14px;margin-top:44px;flex-wrap:wrap;animation:fadeUp .6s .3s both;}
-        .h-btn1{padding:15px 34px;background:#1a1a1a;color:#fff;border:none;border-radius:50px;font-family:'Syne',sans-serif;font-weight:700;font-size:0.97rem;cursor:pointer;transition:all .2s;}
-        .h-btn1:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(0,0,0,0.28);}
-        .h-btn2{padding:15px 34px;background:rgba(255,255,255,0.15);color:#fff;border:2px solid rgba(255,255,255,0.38);border-radius:50px;font-family:'Syne',sans-serif;font-weight:600;font-size:0.97rem;cursor:pointer;transition:all .2s;}
-        .h-btn2:hover{background:rgba(255,255,255,0.25);transform:translateY(-2px);}
-        .h-stats{display:flex;gap:48px;margin-top:64px;flex-wrap:wrap;animation:fadeUp .6s .4s both;}
-        .h-stat-num{font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:#fff;line-height:1;}
-        .h-stat-lbl{font-family:'DM Sans',sans-serif;font-size:0.82rem;color:rgba(255,255,255,0.65);margin-top:3px;}
+          <form
+            onSubmit={handleSearch}
+            className="mt-10 rounded-lg bg-[#141418]/90 backdrop-blur-md border border-white/15 p-2 shadow-2xl max-w-5xl"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr_1fr_auto] gap-2">
+              <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-md border border-white/12 bg-[#09090B]/60 focus-within:border-white/40">
+                <Search
+                  size={18}
+                  strokeWidth={1.75}
+                  className="text-[#A1A1AA] shrink-0"
+                />
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="What do you need?"
+                  aria-label="Search keyword"
+                  className="w-full bg-transparent text-sm text-white placeholder:text-[#71717A] outline-none"
+                />
+              </div>
 
-        /* Float cards */
-        .h-floats{position:absolute;right:5%;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;animation:fadeUp .7s .5s both;}
-        .h-card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 8px 32px rgba(0,0,0,0.10);min-width:230px;transition:transform .2s;}
-        .h-card:hover{transform:translateY(-3px);}
-        .h-card-lbl{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:#aaa;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;}
-        .h-card-val{font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:700;color:#1a1a1a;}
-        .h-card-sub{font-family:'DM Sans',sans-serif;font-size:0.78rem;color:#888;margin-top:2px;}
-        .h-badge{display:inline-block;border-radius:50px;padding:2px 10px;font-size:0.72rem;font-weight:600;margin-top:7px;}
+              <div className="flex items-center gap-2 px-3 py-2.5 rounded-md border border-white/12 bg-[#09090B]/60 focus-within:border-white/40">
+                <MapPin
+                  size={18}
+                  strokeWidth={1.75}
+                  className="text-[#A1A1AA] shrink-0"
+                />
+                <select
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  aria-label="Location"
+                  className="w-full bg-transparent text-sm text-white outline-none"
+                >
+                  <option value="" className="bg-[#141418] text-white">
+                    Location (All cities)
+                  </option>
+                  {cities.map((c) => (
+                    <option
+                      key={c}
+                      value={c}
+                      className="bg-[#141418] text-white"
+                    >
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-        /* Scroll hint */
-        .h-scroll{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:7px;animation:fadeUp .6s .8s both;}
-        .h-scroll span{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:2px;}
-        .h-scroll-dot{width:22px;height:38px;border:2px solid rgba(255,255,255,0.38);border-radius:11px;display:flex;justify-content:center;padding-top:5px;}
-        .h-scroll-dot::after{content:'';width:4px;height:7px;background:#fff;border-radius:2px;animation:scrollB 1.5s infinite;}
+              <div className="flex items-center px-3 py-2.5 rounded-md border border-white/12 bg-[#09090B]/60 focus-within:border-white/40">
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  aria-label="Category"
+                  className="w-full bg-transparent text-sm text-white outline-none"
+                >
+                  <option value="" className="bg-[#141418] text-white">
+                    All Categories
+                  </option>
+                  {CATEGORIES.map((cat) => (
+                    <option
+                      key={cat.name}
+                      value={cat.name}
+                      className="bg-[#141418] text-white"
+                    >
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-        /* Marquee */
-        .marquee-section{background:#1a1a1a;padding:20px 0;overflow:hidden;}
-        .marquee-label{font-family:'DM Sans',sans-serif;font-size:0.7rem;color:#666;text-transform:uppercase;letter-spacing:2px;text-align:center;margin-bottom:12px;}
-        .marquee-track{display:flex;animation:marqueeScroll 30s linear infinite;}
-        .marquee-track:hover{animation-play-state:paused;}
-        .marquee-item{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.05);border-radius:50px;padding:10px 20px;margin:0 8px;white-space:nowrap;cursor:pointer;transition:background .2s;flex-shrink:0;}
-        .marquee-item:hover{background:rgba(255,107,0,0.2);}
-        .marquee-icon{font-size:1.2rem;}
-        .marquee-info{}
-        .marquee-title{font-family:'Syne',sans-serif;font-size:0.85rem;font-weight:700;color:#fff;}
-        .marquee-price{font-family:'DM Sans',sans-serif;font-size:0.75rem;color:#FF6B00;font-weight:600;}
-        .marquee-rating{font-family:'DM Sans',sans-serif;font-size:0.72rem;color:#888;margin-left:4px;}
-
-        /* Feature Cards */
-        .features-section { padding: 80px 48px; background: #fdfdfd; }
-        .features-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 30px; max-width: 1200px; margin: 0 auto; }
-        .f-card { border-radius: 16px; padding: 44px 32px; display: flex; flex-direction: column; transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); box-shadow: 0 4px 15px rgba(0,0,0,0.04); position: relative; overflow: hidden; cursor: auto; border: 1px solid rgba(0,0,0,0.05); }
-        .f-card:hover { transform: translateY(-8px); box-shadow: 0 15px 35px rgba(0,0,0,0.1); }
-        .f-card::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(circle at top right, rgba(255,255,255,0.25), transparent 60%); opacity: 0; transition: opacity 0.4s; pointer-events: none; }
-        .f-card:hover::after { opacity: 1; }
-        .f-icon { width: 70px; height: 70px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; margin-bottom: 28px; transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); box-shadow: 0 8px 16px rgba(0,0,0,0.08); }
-        .f-card:hover .f-icon { transform: scale(1.15) rotate(8deg); }
-        .f-title { font-family: 'Syne', sans-serif; font-size: 1.35rem; font-weight: 800; margin-bottom: 16px; letter-spacing: -0.5px; }
-        .f-desc { font-family: 'DM Sans', sans-serif; font-size: 0.95rem; line-height: 1.6; margin-bottom: 32px; flex-grow: 1; font-weight: 400; }
-        .f-link { font-family: 'Syne', sans-serif; font-size: 0.9rem; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; transition: gap 0.3s; cursor: pointer; }
-        .f-card:hover .f-link { gap: 12px; }
-
-        .f-card.card-white { background: #fff; color: #1a1a1a; }
-        .f-card.card-white .f-icon { background: #f0f4f8; }
-        .f-card.card-white .f-desc { color: #555; }
-        .f-card.card-white .f-link { color: #00a98f; }
-
-        .f-card.card-dark { background: #1c2434; color: #fff; border:none; }
-        .f-card.card-dark .f-icon { background: rgba(255,255,255,0.1); border-radius: 16px; box-shadow:none; }
-        .f-card.card-dark .f-desc { color: rgba(255,255,255,0.7); }
-        .f-card.card-dark .f-link { color: #ccc; }
-
-        .f-card.card-teal { background: #00a98f; color: #fff; border:none; }
-        .f-card.card-teal .f-icon { background: #fff; color: #00a98f; border-radius: 16px; box-shadow:none; }
-        .f-card.card-teal .f-desc { color: rgba(255,255,255,0.85); }
-        .f-card.card-teal .f-link { color: #fff; }
-
-        .f-card.card-blue { background: #1da1f2; color: #fff; border:none; }
-        .f-card.card-blue .f-icon { background: rgba(255,255,255,0.2); border-radius: 50%; box-shadow:none; }
-        .f-card.card-blue .f-desc { color: rgba(255,255,255,0.9); }
-        .f-card.card-blue .f-link { color: #fff; }
-
-        .f-card.align-center { align-items: center; text-align: center; }
-        .f-card.align-left { align-items: flex-start; text-align: left; }
-
-        /* Categories section */
-        .cats-section{padding:56px 48px;max-width:1200px;margin:0 auto;}
-        .section-title{font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;color:#1a1a1a;margin-bottom:6px;}
-        .section-sub{font-family:'DM Sans',sans-serif;font-size:0.9rem;color:#888;margin-bottom:32px;}
-        .cats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;}
-        .cat-card{background:#fff;border-radius:16px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .2s;box-shadow:0 2px 12px rgba(0,0,0,0.05);border:2px solid transparent;}
-        .cat-card:hover{border-color:#FF6B00;transform:translateY(-3px);box-shadow:0 6px 24px rgba(255,107,0,0.12);}
-        .cat-icon{font-size:2.2rem;margin-bottom:10px;}
-        .cat-name{font-family:'Syne',sans-serif;font-weight:700;font-size:0.88rem;color:#1a1a1a;}
-        .cat-count{font-family:'DM Sans',sans-serif;font-size:0.75rem;color:#aaa;margin-top:3px;}
-
-        @media(max-width:900px){.h-floats{display:none;}.h-stats{gap:28px;}}
-        @media(max-width:600px){
-          .hero{padding:100px 24px 70px;}
-          .features-section{padding:40px 24px;}
-          .features-grid{grid-template-columns: 1fr; gap:20px;}
-          .cats-section{padding:40px 24px;}
-          .h-actions{gap:10px;}
-          .h-btn1,.h-btn2{padding:13px 24px;font-size:0.9rem;}
-        }
-      `}</style>
-
-      {/* Hero */}
-      <section className="hero">
-        <div className="h-tag">
-          <span />
-          Tap. Rent. Return. Repeat.
-        </div>
-        <h1 className="h-title">
-          TAP. RENT.
-          <br />
-          <span className="dark">MOVE.</span> NOW!
-        </h1>
-        <p className="h-sub">
-          Borrow anything from anyone around you. Cameras, bikes, tools, party
-          gear — rent for a day, not forever.
-        </p>
-
-        <div className="h-actions">
-          {(!user || user.role === "renter" || user.role === "lister") && (
-            <button className="h-btn1" onClick={() => navigate("rent")}>
-              Browse Items →
-            </button>
-          )}
-          {user?.role === "lister" && (
-            <button className="h-btn2" onClick={() => navigate("list")}>
-              List Your Item
-            </button>
-          )}
-          {!user && (
-            <button className="h-btn2" onClick={() => navigate("rent")}>
-              Explore Items
-            </button>
-          )}
-        </div>
-
-        <div className="h-stats">
-          {[
-            ["500+", "Items Available"],
-            ["98%", "Happy Renters"],
-            ["6", "Categories"],
-            ["₹200", "Starting from/day"],
-          ].map(([n, l]) => (
-            <div key={l}>
-              <div className="h-stat-num">{n}</div>
-              <div className="h-stat-lbl">{l}</div>
+              <button
+                type="submit"
+                className="px-6 py-2.5 text-sm font-semibold text-[#09090B] bg-white rounded-md hover:bg-[#E4E4E7] transition-colors shrink-0"
+              >
+                Search
+              </button>
             </div>
-          ))}
-        </div>
-
-        {/* Float cards */}
-        <div className="h-floats">
-          <div className="h-card">
-            <div className="h-card-lbl">🔥 Most Rented Today</div>
-            <div className="h-card-val">Sony A7III Camera</div>
-            <div className="h-card-sub">₹800/day · Pune</div>
-            <span
-              className="h-badge"
-              style={{ background: "#e8f5e9", color: "#2e7d32" }}
-            >
-              ⭐ 4.8 Rating
-            </span>
-          </div>
-          <div className="h-card">
-            <div className="h-card-lbl">✨ Newly Listed</div>
-            <div className="h-card-val">GoPro Hero 12</div>
-            <div className="h-card-sub">₹500/day · Goa</div>
-            <span
-              className="h-badge"
-              style={{ background: "#fff3e0", color: "#e65100" }}
-            >
-              🆕 Just Added
-            </span>
-          </div>
-        </div>
-
-        <div className="h-scroll">
-          <div className="h-scroll-dot" />
-          <span>Scroll</span>
+          </form>
         </div>
       </section>
 
-      {/* Marquee — Top Rated Items */}
-      <div className="marquee-section">
-        <div className="marquee-label">⭐ Top Rated Items</div>
-        <div className="marquee-track">
-          {marqueeItems.map((item, i) => (
-            <div
-              className="marquee-item"
-              key={i}
-              onClick={() => navigate("rent")}
-            >
-              <span className="marquee-icon">
-                {CATEGORY_ICONS[item.category] || "📦"}
-              </span>
-              <div className="marquee-info">
-                <div className="marquee-title">{item.title}</div>
-                <div className="marquee-price">
-                  ₹{item.price}/day{" "}
-                  <span className="marquee-rating">⭐ {item.rating}</span>
+      {/* 2. 3-Column Value Strip (Light #FFFFFF) */}
+      <section className="bg-white border-b border-gray-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {VALUE_PROPS.map((item, idx) => {
+              const IconComponent = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-lg border border-[#E5E7EB] bg-white p-7 sm:p-8 shadow-xs transition-shadow hover:shadow-sm"
+                >
+                  <div className="flex items-center justify-between mb-5">
+                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#E5E7EB] bg-[#F8FAFC] text-[#09090B]">
+                      <IconComponent size={22} strokeWidth={1.5} />
+                    </div>
+                    <span className="font-heading text-xs font-medium tracking-wider text-[#6B7280] tabular-nums">
+                      0{idx + 1}
+                    </span>
+                  </div>
+                  <h2 className="font-heading text-lg font-semibold text-[#09090B]">
+                    {item.title}
+                  </h2>
+                  <p className="mt-2 text-sm text-[#4B5563] leading-relaxed">
+                    {item.desc}
+                  </p>
                 </div>
-              </div>
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Feature Cards */}
-      <div className="features-section">
-        <div className="features-grid">
-          {[
-            {
-              id: 1,
-              icon: "⚡",
-              title: "Instant Booking",
-              desc: "Fast and seamless booking process. Get your items exactly when you need them without delays.",
-              style: "card-white",
-              align: "center",
-              linkText: "Read More >",
-            },
-            {
-              id: 2,
-              icon: "🔐",
-              title: "Verified Owners",
-              desc: "Trust and safety first. All our item owners are thoroughly verified for a secure rental experience.",
-              style: "card-dark",
-              align: "left",
-              linkText: "Read More >",
-            },
-            {
-              id: 3,
-              icon: "📍",
-              title: "Multiple Cities",
-              desc: "We are expanding across major cities. Find rentals near you, wherever your journey takes you.",
-              style: "card-teal",
-              align: "left",
-              linkText: "Read More >",
-            },
-            {
-              id: 4,
-              icon: "💬",
-              title: "24/7 Support",
-              desc: "Our dedicated support team is always available to help you with any issues or queries.",
-              style: "card-blue",
-              align: "left",
-              linkText: "Contact Us →",
-            },
-            {
-              id: 5,
-              icon: "🚫",
-              title: "Zero Brokerage",
-              desc: "Enjoy completely transparent pricing with absolutely no hidden fees or middleman charges.",
-              style: "card-teal",
-              align: "center",
-              linkText: "Learn More →",
-            },
-            {
-              id: 6,
-              icon: "🧾",
-              title: "Digital Receipt",
-              desc: "Keep track of your expenses easily with instant digital receipts directly in your application.",
-              style: "card-white",
-              align: "center",
-              linkText: "View Docs →",
-            },
-          ].map((f) => (
-            <div
-              className={`f-card ${f.style} ${f.align === "center" ? "align-center" : "align-left"}`}
-              key={f.id}
+      {/* 3. Available Near You Grid (Light #F8FAFC) */}
+      <section className="bg-[#F8FAFC] border-b border-gray-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div>
+              <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-[#09090B]">
+                Available Near You
+              </h2>
+              <p className="mt-1.5 text-sm sm:text-base text-[#4B5563]">
+                Browse current product listings ready to reserve.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("rent")}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#09090B] hover:text-[#4B5563] transition-colors self-start sm:self-auto"
             >
-              <div className="f-icon">{f.icon}</div>
-              <div className="f-title">{f.title}</div>
-              <div className="f-desc">{f.desc}</div>
-              <div className="f-link">{f.linkText}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+              <span>View all</span>
+              <ArrowRight size={16} strokeWidth={1.75} />
+            </button>
+          </div>
 
-      {/* Categories */}
-      <div className="cats-section">
-        <div className="section-title">Browse by Category</div>
-        <div className="section-sub">
-          Find exactly what you need across 6 categories
+          {featuredItems.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 bg-white py-14 px-6 text-center">
+              <Package
+                size={32}
+                strokeWidth={1.5}
+                className="mx-auto text-gray-400"
+              />
+              <h3 className="mt-3 font-heading text-base font-semibold text-[#09090B]">
+                No listings available yet
+              </h3>
+              <p className="mt-1 text-sm text-[#4B5563]">
+                Switch to a lister account to publish the first item.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {featuredItems.map((item) => (
+                <article
+                  key={item.id}
+                  onClick={() =>
+                    routerNavigate(`/rent?q=${encodeURIComponent(item.title)}`)
+                  }
+                  className="group cursor-pointer rounded-lg border border-[#E5E7EB] bg-white overflow-hidden transition-all hover:border-[#D1D5DB] hover:shadow-md flex flex-col"
+                >
+                  <ItemCardMedia item={item} />
+                  <div className="p-5 flex flex-col flex-1">
+                    <span className="text-xs font-medium uppercase tracking-wide text-[#6B7280]">
+                      {item.category}
+                    </span>
+                    <h3 className="mt-1 font-heading text-base font-semibold text-[#09090B] leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-sm text-[#4B5563]">
+                      {item.city} · {item.condition}
+                    </p>
+
+                    <div className="mt-auto pt-4 border-t border-gray-100 flex items-center justify-between gap-3 mt-4">
+                      <div>
+                        <span className="text-base font-semibold text-[#09090B] tabular-nums">
+                          ₹{item.price}
+                        </span>
+                        <span className="text-xs text-[#4B5563]"> / day</span>
+                        <p className="text-xs text-[#6B7280] tabular-nums mt-0.5">
+                          ₹{item.deposit} refundable deposit
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 text-xs font-medium rounded-md border ${
+                          item.isAvailable
+                            ? "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]"
+                            : "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]"
+                        }`}
+                      >
+                        {item.isAvailable ? "Available" : "Booked"}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="cats-grid">
-          {Object.entries(CATEGORY_ICONS).map(([name, icon]) => {
-            const count = items.filter(
-              (it) => it.category === name && it.isAvailable,
-            ).length;
-            return (
-              <div
-                className="cat-card"
-                key={name}
-                onClick={() => navigate("rent")}
-              >
-                <div className="cat-icon">{icon}</div>
-                <div className="cat-name">{name}</div>
-                <div className="cat-count">{count} available</div>
+      </section>
+
+      {/* 4. Browse by Category (Light #FFFFFF) */}
+      <section className="bg-white border-b border-gray-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+          <div className="mb-10">
+            <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-[#09090B]">
+              Browse by Category
+            </h2>
+            <p className="mt-1.5 text-sm sm:text-base text-[#4B5563]">
+              Jump straight to the equipment type you need.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {CATEGORIES.map((categoryItem) => {
+              const IconComponent = categoryItem.icon;
+              const name = categoryItem.name;
+              const count = items.filter((it) => it.category === name).length;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() =>
+                    routerNavigate(`/rent?category=${encodeURIComponent(name)}`)
+                  }
+                  className="flex items-center justify-between gap-4 p-5 rounded-lg border border-[#E5E7EB] bg-white text-left hover:border-[#09090B] hover:bg-[#F8FAFC] transition-colors"
+                >
+                  <div className="flex items-center gap-4">
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#E5E7EB] bg-[#F8FAFC] text-[#09090B]">
+                      <IconComponent size={20} strokeWidth={1.5} />
+                    </span>
+                    <div>
+                      <span className="block font-heading text-base font-semibold text-[#09090B]">
+                        {name}
+                      </span>
+                      <span className="block text-sm text-[#4B5563] tabular-nums">
+                        {count} {count === 1 ? "listing" : "listings"}
+                      </span>
+                    </div>
+                  </div>
+                  <ArrowRight
+                    size={17}
+                    strokeWidth={1.75}
+                    className="text-[#6B7280] shrink-0"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Dark Obsidian How It Works / Host CTA Banner */}
+      <section className="relative overflow-hidden bg-[#09090B] text-white border-b border-white/10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(55% 60% at 82% 20%, rgba(228,228,231,0.08) 0%, transparent 70%), radial-gradient(45% 50% at 15% 85%, rgba(161,161,170,0.05) 0%, transparent 70%)",
+          }}
+        />
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+            <div>
+              <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-white leading-tight">
+                We help people rent gear they need and earn from what sits idle.
+              </h2>
+              <p className="mt-4 text-sm sm:text-base text-[#A1A1AA] leading-relaxed max-w-xl">
+                Whether you need a camera for a weekend shoot, power tools for a
+                home repair, or sound equipment for an event, QuickRent keeps
+                bookings straightforward from pickup to return.
+              </p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate("rent")}
+                  className="px-5 py-2.5 text-sm font-semibold text-[#09090B] bg-white rounded-md hover:bg-[#E4E4E7] transition-colors"
+                >
+                  Browse Items
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(user?.role === "lister" ? "list" : "signup")
+                  }
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#18181B] border border-white/15 rounded-md hover:bg-[#27272A] transition-colors"
+                >
+                  List an Item
+                </button>
               </div>
-            );
-          })}
+            </div>
+
+            <div className="space-y-4">
+              {[
+                {
+                  step: "01",
+                  title: "Find the right item in your city",
+                  desc: "Filter listings by keyword, category, and location to inspect condition, daily rate, and deposit upfront.",
+                },
+                {
+                  step: "02",
+                  title: "Select dates and fulfillment method",
+                  desc: "Choose home delivery or self pickup and review the itemized breakdown before payment.",
+                },
+                {
+                  step: "03",
+                  title: "Use and return with a receipt",
+                  desc: "Coordinate handover and download your Tax Invoice and Payment Receipt anytime from your dashboard.",
+                },
+              ].map((s) => (
+                <div
+                  key={s.step}
+                  className="flex gap-4 rounded-lg border border-white/12 bg-[#141418]/90 backdrop-blur-sm p-5"
+                >
+                  <span className="font-heading text-sm font-semibold text-white tabular-nums shrink-0 mt-0.5">
+                    {s.step}
+                  </span>
+                  <div>
+                    <h3 className="font-heading text-base font-semibold text-white">
+                      {s.title}
+                    </h3>
+                    <p className="mt-1 text-sm text-[#A1A1AA] leading-relaxed">
+                      {s.desc}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
-    </>
+      </section>
+
+      {/* 6. For Renters & For Item Owners (Light #FFFFFF) */}
+      <section className="bg-white border-b border-gray-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+          <div className="mb-10 max-w-2xl">
+            <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-[#09090B]">
+              Designed for renters and owners
+            </h2>
+            <p className="mt-1.5 text-sm sm:text-base text-[#4B5563]">
+              Clear expectations on both sides keep local sharing dependable.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-7 flex flex-col">
+              <h3 className="font-heading text-xl font-semibold text-[#09090B]">
+                For Renters
+              </h3>
+              <p className="mt-2 text-sm text-[#4B5563]">
+                Pay only for the days you actually need the equipment.
+              </p>
+              <ul className="mt-5 space-y-3 text-sm text-[#374151] flex-1">
+                {[
+                  "Compare daily rates and security deposits before booking",
+                  "Save items to your wishlist for upcoming projects",
+                  "Access active rentals, dates, and invoices in one dashboard",
+                ].map((line) => (
+                  <li key={line} className="flex items-start gap-2.5">
+                    <Check
+                      size={16}
+                      strokeWidth={2.2}
+                      className="text-[#09090B] shrink-0 mt-0.5"
+                    />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => navigate("rent")}
+                className="mt-7 w-fit px-5 py-2.5 text-sm font-semibold text-white bg-[#09090B] rounded-md hover:bg-[#27272A] transition-colors"
+              >
+                Explore available gear
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-7 flex flex-col">
+              <h3 className="font-heading text-xl font-semibold text-[#09090B]">
+                For Item Owners
+              </h3>
+              <p className="mt-2 text-sm text-[#4B5563]">
+                Put well-kept gear to work when you are not using it.
+              </p>
+              <ul className="mt-5 space-y-3 text-sm text-[#374151] flex-1">
+                {[
+                  "Set your own daily rental price and refundable deposit",
+                  "Upload up to four photos and describe included accessories",
+                  "Track availability, booked items, and incoming requests",
+                ].map((line) => (
+                  <li key={line} className="flex items-start gap-2.5">
+                    <Check
+                      size={16}
+                      strokeWidth={2.2}
+                      className="text-[#09090B] shrink-0 mt-0.5"
+                    />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(user?.role === "lister" ? "list" : "signup")
+                }
+                className="mt-7 w-fit px-5 py-2.5 text-sm font-semibold text-[#09090B] bg-white border border-[#D1D5DB] rounded-md hover:bg-[#F3F4F6] transition-colors"
+              >
+                Create a listing
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. FAQ Accordion (Light #F8FAFC) */}
+      <section className="bg-[#F8FAFC] border-b border-gray-200">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+          <div className="mb-10">
+            <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-[#09090B]">
+              Frequently asked questions
+            </h2>
+            <p className="mt-1.5 text-sm sm:text-base text-[#4B5563]">
+              Straight answers on deposits, pickups, pricing, and receipts.
+            </p>
+          </div>
+
+          <div className="divide-y divide-gray-200 rounded-lg border border-[#E5E7EB] bg-white">
+            {FAQS.map((faq, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={faq.q}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[#F8FAFC] transition-colors"
+                  >
+                    <span className="font-heading text-sm sm:text-base font-medium text-[#09090B]">
+                      {faq.q}
+                    </span>
+                    <ChevronDown
+                      size={18}
+                      strokeWidth={1.75}
+                      className={`text-[#6B7280] shrink-0 transition-transform ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-4 text-sm text-[#4B5563] leading-relaxed">
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    </div>
   );
-  //this component is getting too big, can split into smaller ones if needed in future
 }
