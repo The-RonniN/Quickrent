@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
-import { Plus, X, ArrowLeft, ArrowRight, CheckCircle2, Lock, Package } from "lucide-react";
+import { Plus, X, ArrowLeft, ArrowRight, CheckCircle2, Lock, Package, Loader2 } from "lucide-react";
 import { useApp, useAuth } from "../context/AuthContext";
+import { compressImageFile } from "../utils/compressImage";
 
 const CATS = [
   "Electronics",
@@ -30,6 +31,7 @@ export default function ListPage({ navigate, openAuth }) {
     availableFrom: "",
   });
   const [images, setImages] = useState([]);
+  const [compressing, setCompressing] = useState(false);
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState(false);
 
@@ -38,29 +40,34 @@ export default function ListPage({ navigate, openAuth }) {
     if (errors[k]) setErrors((prev) => ({ ...prev, [k]: "" }));
   };
 
-  const handleImageChange = (e) => {
+  const handleImageChange = async (e) => {
     const files = Array.from(e.target.files || []);
     const remaining = MAX_IMAGES - images.length;
-    if (remaining <= 0) return;
+    if (remaining <= 0 || files.length === 0) return;
 
-    files.slice(0, remaining).forEach((file) => {
-      if (!file.type.startsWith("image/")) return;
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors((prev) => ({
-          ...prev,
-          images: `${file.name} exceeds 5 MB and was skipped.`,
-        }));
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        setImages((prev) =>
-          prev.length < MAX_IMAGES ? [...prev, ev.target.result] : prev
-        );
-      };
-      reader.readAsDataURL(file);
-    });
     if (fileRef.current) fileRef.current.value = "";
+    setErrors((prev) => ({ ...prev, images: "" }));
+    setCompressing(true);
+
+    const nextImages = [];
+    const failedMessages = [];
+
+    for (const file of files.slice(0, remaining)) {
+      try {
+        const compressed = await compressImageFile(file);
+        nextImages.push(compressed);
+      } catch (err) {
+        failedMessages.push(err?.message || `${file.name}: Could not process image.`);
+      }
+    }
+
+    if (nextImages.length > 0) {
+      setImages((prev) => [...prev, ...nextImages].slice(0, MAX_IMAGES));
+    }
+    if (failedMessages.length > 0) {
+      setErrors((prev) => ({ ...prev, images: failedMessages[0] }));
+    }
+    setCompressing(false);
   };
 
   const removeImage = (idx) => {
@@ -343,25 +350,35 @@ export default function ListPage({ navigate, openAuth }) {
               {images.length < MAX_IMAGES && (
                 <button
                   type="button"
+                  disabled={compressing}
                   onClick={() => fileRef.current?.click()}
-                  className="aspect-square rounded-md border border-dashed border-[#D1D5DB] bg-[#F8FAFC] flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-[#4B5563] hover:border-[#09090B] hover:text-[#09090B] transition-colors"
+                  className="aspect-square rounded-md border border-dashed border-[#D1D5DB] bg-[#F8FAFC] flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-[#4B5563] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                 >
-                  <Plus size={18} />
-                  <span>Add photo</span>
+                  {compressing ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" />
+                      <span>Optimizing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={18} />
+                      <span>Add photo</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               multiple
               className="hidden"
               onChange={handleImageChange}
             />
             {errors.images && <p className="text-xs text-[#B91C1C]">{errors.images}</p>}
             <p className="text-xs text-[#6B7280]">
-              First photo is used as the cover image. Maximum 5 MB per photo.
+              First photo is used as the cover image. JPG, PNG, or WebP up to 8 MB, automatically compressed for fast loading.
             </p>
           </div>
 
@@ -436,9 +453,10 @@ export default function ListPage({ navigate, openAuth }) {
 
           <button
             type="submit"
-            className="w-full h-11 rounded-md bg-[#09090B] text-white text-sm font-semibold hover:bg-[#27272A] transition-colors"
+            disabled={compressing}
+            className="w-full h-11 rounded-md bg-[#09090B] text-white text-sm font-semibold hover:bg-[#27272A] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
-            Publish Listing
+            {compressing ? "Processing photos..." : "Publish Listing"}
           </button>
         </form>
       </div>

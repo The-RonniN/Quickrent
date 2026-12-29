@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Menu, X, ChevronDown, User, LayoutDashboard, PlusSquare, LogOut } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import quickrentLogo from "../assets/quickrent-logo.png";
 
 export default function Navbar({ currentPage, navigate, openAuth }) {
   const { user, handleLogout } = useAuth();
@@ -61,9 +62,14 @@ export default function Navbar({ currentPage, navigate, openAuth }) {
         <button
           type="button"
           onClick={() => handleNav("home")}
-          className="font-heading text-xl font-semibold tracking-tight text-white bg-transparent border-0"
+          aria-label="QuickRent Home"
+          className="inline-flex items-center bg-transparent border-0 p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-md"
         >
-          QuickRent
+          <img
+            src={quickrentLogo}
+            alt="QuickRent"
+            className="h-7 sm:h-8 w-auto object-contain select-none"
+          />
         </button>
 
         <nav

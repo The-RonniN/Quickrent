@@ -41,7 +41,6 @@ export default function AuthLayout({
   variant = "login",
   children,
 }) {
-  const activeSlide = variant === "login" ? 0 : 1;
   const sideImage = variant === "login" ? authLoginImg : authSignupImg;
   const sideAlt =
     variant === "login"
@@ -305,22 +304,6 @@ export default function AuthLayout({
           display: block;
           user-select: none;
         }
-        .auth-indicators {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          margin-top: 28px;
-        }
-        .auth-ind-bar {
-          height: 6px;
-          width: 8px;
-          border-radius: 4px;
-          background: #d1d5db;
-        }
-        .auth-ind-bar.active {
-          width: 24px;
-          background: #09090b;
-        }
         @media (max-width: 1023px) {
           .auth-page-shell {
             padding: 32px 20px;
@@ -369,11 +352,6 @@ export default function AuthLayout({
             alt={sideAlt}
             className="auth-side-image"
           />
-          <div className="auth-indicators" aria-hidden="true">
-            <span className={`auth-ind-bar ${activeSlide === 0 ? "active" : ""}`} />
-            <span className={`auth-ind-bar ${activeSlide === 1 ? "active" : ""}`} />
-            <span className="auth-ind-bar" />
-          </div>
         </aside>
       </div>
     </div>

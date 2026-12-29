@@ -10,23 +10,49 @@ import {
   Truck,
   Store,
 } from "lucide-react";
+import { useParams } from "react-router-dom";
 import { useApp, useAuth } from "../context/AuthContext";
 import BookingForm from "../components/BookingForm";
 import { generateReceiptPDF } from "../utils/generateReceipt";
 
-export default function ItemDetailPage({ item, navigate, openAuth }) {
-  const { wishlist, toggleWishlist } = useApp();
+export default function ItemDetailPage({ item: itemProp, navigate, openAuth }) {
+  const { id } = useParams();
+  const { items, wishlist, toggleWishlist } = useApp();
   const { user } = useAuth();
   const [activeImg, setActiveImg] = useState(0);
   const [showBooking, setShowBooking] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [imgError, setImgError] = useState(false);
 
+  const item =
+    itemProp || items.find((it) => String(it.id) === String(id)) || null;
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
   }, [item?.id, showBooking]);
 
-  if (!item) return null;
+  if (!item) {
+    return (
+      <div className="min-h-[70vh] w-full bg-[#F8FAFC] flex items-center justify-center px-4 py-20">
+        <div className="w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white p-8 text-center">
+          <Package size={32} strokeWidth={1.4} className="mx-auto text-gray-400 mb-3" />
+          <h1 className="font-heading text-xl font-semibold text-[#09090B]">
+            Listing not found
+          </h1>
+          <p className="mt-2 text-sm text-[#4B5563]">
+            This item may have been deleted or the link may be incorrect.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate("rent")}
+            className="mt-6 px-5 py-2.5 text-sm font-semibold text-white bg-[#09090B] rounded-md hover:bg-[#27272A] transition-colors"
+          >
+            Back to Browse
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const photos =
     item.images && item.images.length > 0

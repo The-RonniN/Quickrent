@@ -255,3 +255,40 @@
   font-size: 0.86rem;
   font-weight: 500;
 }
+
+@keyframes qrSpotlightIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes qrItemRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.qr-spotlight-enter {
+  animation: qrSpotlightIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qr-item-rise {
+  animation: qrItemRise 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-spotlight-enter,
+  .qr-item-rise {
+    animation: none;
+  }
+}

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Package, FileText, Trash2, Lock } from "lucide-react";
+import { Package, FileText, Trash2, Lock, Pencil, CheckCircle2, XCircle, X } from "lucide-react";
 import { useAuth, useApp } from "../context/AuthContext";
 import { generateReceiptPDF } from "../utils/generateReceipt";
+
+const EDIT_CONDITIONS = ["Brand New", "Excellent", "Good", "Fair"];
 
 function StatCard({ label, value }) {
   return (
@@ -16,13 +18,20 @@ function StatCard({ label, value }) {
   );
 }
 
-function RentalCard({ rental }) {
+function RentalCard({ rental, isRequest, onStatusChange }) {
   const grandTotal =
     Number(rental.grandTotal) ||
     Number(rental.totalPrice || 0) +
       Number(rental.deliveryFee || 0) +
       Number(rental.deposit || 0) +
       Number(rental.platformFee || 0);
+
+  const statusBadgeClass =
+    rental.status === "cancelled"
+      ? "qr-badge-danger"
+      : rental.status === "completed"
+        ? "qr-badge-brand"
+        : "qr-badge-success";
 
   return (
     <div className="rounded-lg border border-[#E5E7EB] bg-white p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -35,16 +44,57 @@ function RentalCard({ rental }) {
           {new Date(rental.endDate).toLocaleDateString("en-IN")} · {rental.days}{" "}
           day{rental.days > 1 ? "s" : ""}
         </p>
+        {isRequest && rental.renterName && (
+          <p className="mt-1 text-xs text-[#4B5563]">
+            Renter: <strong className="font-medium text-[#09090B]">{rental.renterName}</strong>
+            {rental.renterPhone ? ` · ${rental.renterPhone}` : ""}
+          </p>
+        )}
         <p className="mt-1 text-xs text-[#6B7280] tabular-nums">
           Order ID: {rental.receiptId}
           {rental.invoiceNumber ? ` · Invoice: ${rental.invoiceNumber}` : ""}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className="qr-badge qr-badge-success">{rental.status}</span>
+          <span className={`qr-badge ${statusBadgeClass} capitalize`}>
+            {rental.status}
+          </span>
           <span className="qr-badge qr-badge-brand">
             {rental.paymentStatus || "Confirmed"}
           </span>
         </div>
+
+        {isRequest && onStatusChange && (rental.status === "pending" || rental.status === "active") && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {rental.status === "pending" && (
+              <button
+                type="button"
+                onClick={() => onStatusChange(rental.id, "active")}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#09090B] text-white text-xs font-semibold hover:bg-[#27272A] transition-colors"
+              >
+                <CheckCircle2 size={13} strokeWidth={1.75} />
+                Mark Active
+              </button>
+            )}
+            {rental.status === "active" && (
+              <button
+                type="button"
+                onClick={() => onStatusChange(rental.id, "completed")}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#09090B] text-white text-xs font-semibold hover:bg-[#27272A] transition-colors"
+              >
+                <CheckCircle2 size={13} strokeWidth={1.75} />
+                Mark Completed
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onStatusChange(rental.id, "cancelled")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#FECACA] bg-white text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+            >
+              <XCircle size={13} strokeWidth={1.75} />
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="sm:text-right shrink-0">
@@ -67,57 +117,81 @@ function RentalCard({ rental }) {
   );
 }
 
-function ItemRow({ item, showStatus, wished, onToggleWish }) {
+function ItemRow({ item, showStatus, wished, onToggleWish, onEdit, onDelete }) {
   const [imgFailed, setImgFailed] = useState(false);
   const thumb = item.images?.[0] || item.image || null;
 
   return (
-    <div className="rounded-lg border border-[#E5E7EB] bg-white p-4 flex items-center gap-4">
-      <div className="h-14 w-14 rounded-md overflow-hidden border border-[#E5E7EB] bg-[#F3F4F6] flex items-center justify-center shrink-0">
-        {thumb && !imgFailed ? (
-          <img
-            src={thumb}
-            alt={item.title}
-            onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <Package size={20} strokeWidth={1.5} className="text-gray-400" />
-        )}
+    <div className="rounded-lg border border-[#E5E7EB] bg-white p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+      <div className="flex items-center gap-4 flex-1 min-w-0">
+        <div className="h-14 w-14 rounded-md overflow-hidden border border-[#E5E7EB] bg-[#F3F4F6] flex items-center justify-center shrink-0">
+          {thumb && !imgFailed ? (
+            <img
+              src={thumb}
+              alt={item.title}
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Package size={20} strokeWidth={1.5} className="text-gray-400" />
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <p className="font-heading text-sm font-semibold text-[#09090B] truncate">
+            {item.title}
+          </p>
+          <p className="text-xs text-[#4B5563] mt-0.5 tabular-nums">
+            {item.city} · ₹{item.price}/day
+          </p>
+          {showStatus && (
+            <div className="mt-1.5">
+              <span
+                className={`qr-badge ${
+                  item.isAvailable ? "qr-badge-success" : "qr-badge-danger"
+                }`}
+              >
+                {item.isAvailable
+                  ? "Available"
+                  : `Booked till ${new Date(item.rentedTill).toLocaleDateString("en-IN")}`}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="flex-1 min-w-0">
-        <p className="font-heading text-sm font-semibold text-[#09090B] truncate">
-          {item.title}
-        </p>
-        <p className="text-xs text-[#4B5563] mt-0.5 tabular-nums">
-          {item.city} · ₹{item.price}/day
-        </p>
-        {showStatus && (
-          <div className="mt-1.5">
-            <span
-              className={`qr-badge ${
-                item.isAvailable ? "qr-badge-success" : "qr-badge-danger"
-              }`}
-            >
-              {item.isAvailable
-                ? "Available"
-                : `Booked till ${new Date(item.rentedTill).toLocaleDateString("en-IN")}`}
-            </span>
-          </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {onEdit && (
+          <button
+            type="button"
+            onClick={() => onEdit(item)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D1D5DB] bg-white text-xs font-medium text-[#09090B] hover:bg-[#F3F4F6] transition-colors"
+          >
+            <Pencil size={13} strokeWidth={1.75} />
+            Edit
+          </button>
+        )}
+        {onDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(item)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#FECACA] bg-white text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+          >
+            <Trash2 size={13} strokeWidth={1.75} />
+            Delete
+          </button>
+        )}
+        {wished && (
+          <button
+            type="button"
+            onClick={() => onToggleWish(item.id)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D1D5DB] bg-white text-xs font-medium text-[#09090B] hover:bg-[#F3F4F6]"
+          >
+            <Trash2 size={13} />
+            Remove
+          </button>
         )}
       </div>
-
-      {wished && (
-        <button
-          type="button"
-          onClick={() => onToggleWish(item.id)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D1D5DB] bg-white text-xs font-medium text-[#09090B] hover:bg-[#F3F4F6]"
-        >
-          <Trash2 size={13} />
-          Remove
-        </button>
-      )}
     </div>
   );
 }
@@ -144,9 +218,72 @@ function EmptyState({ title, description, actionLabel, onAction }) {
 
 export default function ProfilePage({ navigate }) {
   const { user, handleLogout, updateUserRole } = useAuth();
-  const { items, rentals, wishlist, toggleWishlist } = useApp();
+  const {
+    items,
+    rentals,
+    wishlist,
+    toggleWishlist,
+    updateItem,
+    deleteItem,
+    updateRentalStatus,
+  } = useApp();
   const [activeTab, setActiveTab] = useState("overview");
   const [showRoleModal, setShowRoleModal] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    price: "",
+    deposit: "",
+    city: "",
+    condition: "Good",
+    description: "",
+  });
+  const [editError, setEditError] = useState("");
+  const [deletingItem, setDeletingItem] = useState(null);
+
+  const openEditModal = (item) => {
+    setEditingItem(item);
+    setEditForm({
+      title: item.title || "",
+      price: String(item.price ?? ""),
+      deposit: String(item.deposit ?? ""),
+      city: item.city || "",
+      condition: item.condition || "Good",
+      description: item.description || "",
+    });
+    setEditError("");
+  };
+
+  const handleSaveEdit = (e) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    if (!editForm.title.trim()) {
+      setEditError("Item title is required.");
+      return;
+    }
+    if (!editForm.price || Number(editForm.price) <= 0) {
+      setEditError("Enter a valid daily rate.");
+      return;
+    }
+    if (editForm.deposit === "" || Number(editForm.deposit) < 0) {
+      setEditError("Enter a valid deposit amount.");
+      return;
+    }
+    if (!editForm.city.trim()) {
+      setEditError("City is required.");
+      return;
+    }
+
+    updateItem(editingItem.id, {
+      title: editForm.title.trim(),
+      price: Number(editForm.price),
+      deposit: Number(editForm.deposit),
+      city: editForm.city.trim(),
+      condition: editForm.condition,
+      description: editForm.description.trim(),
+    });
+    setEditingItem(null);
+  };
 
   if (!user) {
     return (
@@ -364,7 +501,15 @@ export default function ProfilePage({ navigate }) {
                 onAction={() => navigate("list")}
               />
             ) : (
-              myListings.map((it) => <ItemRow key={it.id} item={it} showStatus />)
+              myListings.map((it) => (
+                <ItemRow
+                  key={it.id}
+                  item={it}
+                  showStatus
+                  onEdit={openEditModal}
+                  onDelete={setDeletingItem}
+                />
+              ))
             )}
           </div>
         )}
@@ -390,7 +535,14 @@ export default function ProfilePage({ navigate }) {
                 description="Bookings made on your listings will appear here."
               />
             ) : (
-              requestsReceived.map((r) => <RentalCard key={r.id} rental={r} />)
+              requestsReceived.map((r) => (
+                <RentalCard
+                  key={r.id}
+                  rental={r}
+                  isRequest
+                  onStatusChange={updateRentalStatus}
+                />
+              ))
             )}
           </div>
         )}
@@ -498,6 +650,215 @@ export default function ProfilePage({ navigate }) {
             >
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {editingItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => e.target === e.currentTarget && setEditingItem(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-listing-title"
+            className="w-full max-w-lg rounded-lg border border-[#E5E7EB] bg-white p-6 shadow-xl max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h2
+                id="edit-listing-title"
+                className="font-heading text-lg font-semibold text-[#09090B]"
+              >
+                Edit Listing
+              </h2>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setEditingItem(null)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#09090B]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
+              {editError && (
+                <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
+                  {editError}
+                </div>
+              )}
+
+              <div>
+                <label className="qr-label" htmlFor="edit-title">
+                  Item Title *
+                </label>
+                <input
+                  id="edit-title"
+                  className="qr-input"
+                  value={editForm.title}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, title: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="qr-label" htmlFor="edit-price">
+                    Rent per day (₹) *
+                  </label>
+                  <input
+                    id="edit-price"
+                    className="qr-input tabular-nums"
+                    inputMode="numeric"
+                    value={editForm.price}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        price: e.target.value.replace(/\D/g, ""),
+                      }))
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="qr-label" htmlFor="edit-deposit">
+                    Refundable Deposit (₹) *
+                  </label>
+                  <input
+                    id="edit-deposit"
+                    className="qr-input tabular-nums"
+                    inputMode="numeric"
+                    value={editForm.deposit}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        deposit: e.target.value.replace(/\D/g, ""),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="qr-label" htmlFor="edit-city">
+                    City *
+                  </label>
+                  <input
+                    id="edit-city"
+                    className="qr-input"
+                    value={editForm.city}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, city: e.target.value }))
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="qr-label" htmlFor="edit-condition">
+                    Condition
+                  </label>
+                  <select
+                    id="edit-condition"
+                    className="qr-select"
+                    value={editForm.condition}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        condition: e.target.value,
+                      }))
+                    }
+                  >
+                    {EDIT_CONDITIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="qr-label" htmlFor="edit-desc">
+                  Description
+                </label>
+                <textarea
+                  id="edit-desc"
+                  rows={3}
+                  className="qr-textarea"
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="flex-1 px-4 py-2.5 text-sm font-medium text-[#09090B] bg-white border border-[#D1D5DB] rounded-md hover:bg-[#F3F4F6]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 px-4 py-2.5 text-sm font-semibold text-white bg-[#09090B] rounded-md hover:bg-[#27272A]"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {deletingItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => e.target === e.currentTarget && setDeletingItem(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-listing-title"
+            className="w-full max-w-sm rounded-lg border border-[#E5E7EB] bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="delete-listing-title"
+              className="font-heading text-lg font-semibold text-[#09090B]"
+            >
+              Delete Listing?
+            </h2>
+            <p className="mt-2 text-sm text-[#4B5563]">
+              Are you sure you want to remove{" "}
+              <strong className="text-[#09090B] font-medium">
+                {deletingItem.title}
+              </strong>
+              ? This action cannot be undone.
+            </p>
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeletingItem(null)}
+                className="flex-1 px-4 py-2 text-sm font-medium text-[#09090B] bg-white border border-[#D1D5DB] rounded-md hover:bg-[#F3F4F6]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteItem(deletingItem.id);
+                  setDeletingItem(null);
+                }}
+                className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B]"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

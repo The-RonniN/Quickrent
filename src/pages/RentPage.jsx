@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Search,
   MapPin,
@@ -14,7 +14,6 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { useApp, useAuth } from "../context/AuthContext";
-import ItemDetailPage from "./ItemDetailPage";
 
 const CATS = [
   { name: "All", icon: LayoutGrid },
@@ -78,16 +77,16 @@ function ListingMedia({ item, isWished, onWishClick, onOpen }) {
   );
 }
 
-export default function RentPage({ navigate, openAuth }) {
+export default function RentPage({ openAuth }) {
   const { items, wishlist, toggleWishlist } = useApp();
   const { user } = useAuth();
+  const routerNavigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const search = searchParams.get("q") || "";
   const cat = searchParams.get("category") || "All";
   const city = searchParams.get("city") || "All";
   const [sortBy, setSortBy] = useState("newest");
-  const [detailItem, setDetailItem] = useState(null);
 
   const cities = [
     "All",
@@ -119,20 +118,6 @@ export default function RentPage({ navigate, openAuth }) {
       if (sortBy === "price-high") return Number(b.price) - Number(a.price);
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
-
-  if (detailItem) {
-    const liveItem = items.find((i) => i.id === detailItem.id) || detailItem;
-    return (
-      <ItemDetailPage
-        item={liveItem}
-        navigate={(page) => {
-          setDetailItem(null);
-          if (page !== "rent") navigate(page);
-        }}
-        openAuth={openAuth}
-      />
-    );
-  }
 
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC]">
@@ -264,7 +249,7 @@ export default function RentPage({ navigate, openAuth }) {
                   <ListingMedia
                     item={item}
                     isWished={isWished}
-                    onOpen={() => setDetailItem(item)}
+                    onOpen={() => routerNavigate(`/items/${item.id}`)}
                     onWishClick={(e) => {
                       e.stopPropagation();
                       if (!user) {
@@ -280,7 +265,7 @@ export default function RentPage({ navigate, openAuth }) {
                       {item.category}
                     </span>
                     <h2
-                      onClick={() => setDetailItem(item)}
+                      onClick={() => routerNavigate(`/items/${item.id}`)}
                       className="mt-1 font-heading text-base font-semibold text-[#111827] cursor-pointer hover:text-[#27272A] transition-colors"
                     >
                       {item.title}
@@ -308,7 +293,7 @@ export default function RentPage({ navigate, openAuth }) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setDetailItem(item)}
+                        onClick={() => routerNavigate(`/items/${item.id}`)}
                         className={`px-4 py-2 text-xs font-semibold rounded-md transition-colors ${
                           item.isAvailable
                             ? "bg-[#09090B] text-white hover:bg-[#27272A]"

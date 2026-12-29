@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import {
   Routes,
   Route,
-  Navigate,
   useNavigate,
   useLocation,
 } from "react-router-dom";
@@ -11,8 +10,10 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Navbar from "./components/Navbar";
 import Hero from "./pages/Hero";
 import Footer from "./components/footer";
+import { PageSkeleton } from "./components/Skeletons";
 
 const RentPage = lazy(() => import("./pages/RentPage"));
+const ItemDetailPage = lazy(() => import("./pages/ItemDetailPage"));
 const ListPage = lazy(() => import("./pages/ListPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
@@ -22,6 +23,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const SignupPage = lazy(() => import("./pages/SignupPage"));
 const ForgotPassword = lazy(() => import("./components/ForgotPassword"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 const PAGE_TO_PATH = {
   home: "/",
@@ -235,7 +237,9 @@ function getDemoItems() {
 export default function App() {
   const routerNavigate = useNavigate();
   const location = useLocation();
-  const currentPage = PATH_TO_PAGE[location.pathname] || "home";
+  const currentPage =
+    PATH_TO_PAGE[location.pathname] ||
+    (location.pathname.startsWith("/items/") ? "rent" : "not-found");
   const isAuthRoute =
     location.pathname === "/login" ||
     location.pathname === "/signup" ||
@@ -385,6 +389,38 @@ export default function App() {
     [user]
   );
 
+  const updateItem = useCallback((itemId, updates) => {
+    setItems((prev) =>
+      prev.map((it) => (String(it.id) === String(itemId) ? { ...it, ...updates } : it))
+    );
+  }, []);
+
+  const deleteItem = useCallback((itemId) => {
+    setItems((prev) => prev.filter((it) => String(it.id) !== String(itemId)));
+    setWishlist((prev) => prev.filter((id) => String(id) !== String(itemId)));
+  }, []);
+
+  const updateRentalStatus = useCallback(
+    (rentalId, newStatus) => {
+      const target = rentals.find((r) => String(r.id) === String(rentalId));
+      setRentals((prev) =>
+        prev.map((r) =>
+          String(r.id) === String(rentalId) ? { ...r, status: newStatus } : r
+        )
+      );
+      if (target && (newStatus === "completed" || newStatus === "cancelled")) {
+        setItems((prev) =>
+          prev.map((it) =>
+            String(it.id) === String(target.itemId)
+              ? { ...it, isAvailable: true, rentedTill: null }
+              : it
+          )
+        );
+      }
+    },
+    [rentals]
+  );
+
   const rentItem = useCallback(
     (rentalData) => {
       const receiptSuffix = Math.random()
@@ -468,7 +504,10 @@ export default function App() {
             rentals,
             wishlist,
             addItem,
+            updateItem,
+            deleteItem,
             rentItem,
+            updateRentalStatus,
             toggleWishlist,
             selectedItem,
           }}
@@ -491,18 +530,18 @@ export default function App() {
             )}
 
             <main style={{ flex: 1 }}>
-              <Suspense
-                fallback={
-                  <div className="min-h-[60vh] flex items-center justify-center bg-white text-sm text-[#6B7280]">
-                    Loading...
-                  </div>
-                }
-              >
+              <Suspense fallback={<PageSkeleton />}>
                 <Routes>
                   <Route path="/" element={<Hero navigate={navigate} />} />
                   <Route
                     path="/rent"
                     element={<RentPage navigate={navigate} openAuth={openAuth} />}
+                  />
+                  <Route
+                    path="/items/:id"
+                    element={
+                      <ItemDetailPage navigate={navigate} openAuth={openAuth} />
+                    }
                   />
                   <Route
                     path="/list"
@@ -528,7 +567,7 @@ export default function App() {
                       <ForgotPassword onBack={() => routerNavigate("/login")} />
                     }
                   />
-                  <Route path="*" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
             </main>

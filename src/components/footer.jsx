@@ -1,3 +1,5 @@
+import quickrentLogo from "../assets/quickrent-logo.png";
+
 export default function Footer({ navigate }) {
   const year = new Date().getFullYear();
 
@@ -9,13 +11,18 @@ export default function Footer({ navigate }) {
             <button
               type="button"
               onClick={() => navigate("home")}
-              className="font-heading text-xl font-semibold tracking-tight text-white bg-transparent border-0"
+              aria-label="QuickRent Home"
+              className="inline-flex items-center bg-transparent border-0 p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-md"
             >
-              QuickRent
+              <img
+                src={quickrentLogo}
+                alt="QuickRent"
+                className="h-8 w-auto object-contain select-none"
+              />
             </button>
             <p className="mt-3 text-sm text-[#A1A1AA] leading-relaxed max-w-xs">
-              Peer-to-peer product rental marketplace for cameras, electronics,
-              vehicles, tools, outdoor gear, and event equipment.
+              Everyday gear from people in your city. Pay only for the days you
+              use it.
             </p>
           </div>
 
