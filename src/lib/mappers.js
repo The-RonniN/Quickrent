@@ -80,6 +80,11 @@ export function mapRental(row) {
     paymentMethod: row.payment_method,
     paymentId: row.razorpay_payment_id || "-",
     orderId: row.razorpay_order_id || "-",
+    returnedAt: row.returned_at || null,
+    depositStatus: row.deposit_status || "held",
+    returnNotes: row.return_notes || "",
+    cancellationReason: row.cancellation_reason || "",
+    refundAmount: Number(row.refund_amount || 0),
     createdAt: row.created_at,
   };
 }

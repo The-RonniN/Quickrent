@@ -33,6 +33,7 @@ export default function BookingForm({ item, onClose, onSuccess }) {
 
   const [step, setStep] = useState(1);
   const [imgFailed, setImgFailed] = useState(false);
+  const [agreedToPolicy, setAgreedToPolicy] = useState(false);
   const [errors, setErrors] = useState({});
   const [form, setForm] = useState({
     startDate: today,
@@ -127,6 +128,13 @@ export default function BookingForm({ item, onClose, onSuccess }) {
     }
     if (!validateStep2()) {
       setStep(2);
+      return;
+    }
+    if (!agreedToPolicy) {
+      setErrors((prev) => ({
+        ...prev,
+        agreedToPolicy: "Please agree to the Return, Late Fee & Refund Policy before continuing.",
+      }));
       return;
     }
 
@@ -620,6 +628,47 @@ export default function BookingForm({ item, onClose, onSuccess }) {
                       </p>
                     </div>
                   </div>
+                </div>
+
+                {/* Required, unchecked-by-default policy consent */}
+                <div className="rounded-lg border border-[#E5E7EB] bg-white p-4">
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    24+ hrs cancellation = 100% refund. 2-hour return grace period; late returns are billed at 1x daily rate/day. Security deposit auto-releases 48 hours after clean return.
+                  </p>
+                  <label
+                    htmlFor="bk-policy-consent"
+                    className="flex items-start gap-2.5 text-sm text-[#111827] cursor-pointer select-none"
+                  >
+                    <input
+                      id="bk-policy-consent"
+                      type="checkbox"
+                      checked={agreedToPolicy}
+                      aria-invalid={Boolean(errors.agreedToPolicy)}
+                      onChange={(e) => {
+                        setAgreedToPolicy(e.target.checked);
+                        if (errors.agreedToPolicy) {
+                          setErrors((prev) => ({ ...prev, agreedToPolicy: "" }));
+                        }
+                      }}
+                      className="mt-1 h-4 w-4 rounded accent-[#09090B] cursor-pointer shrink-0"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <a
+                        href="/refund-policy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#09090B] underline hover:text-[#4B5563]"
+                      >
+                        Return, Late Fee &amp; Refund Policy
+                      </a>
+                    </span>
+                  </label>
+                  {errors.agreedToPolicy && (
+                    <p className="mt-2 text-xs text-[#B91C1C]" role="alert">
+                      {errors.agreedToPolicy}
+                    </p>
+                  )}
                 </div>
               </div>
             )}

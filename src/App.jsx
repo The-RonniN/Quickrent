@@ -20,6 +20,7 @@ const ListPage = lazy(() => import("./pages/ListPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
+const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
 const CookiePage = lazy(() => import("./pages/CookiePage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -35,6 +36,7 @@ const PAGE_TO_PATH = {
   about: "/about",
   privacy: "/privacy-policy",
   terms: "/terms",
+  refund: "/refund-policy",
   cookie: "/cookie",
   profile: "/profile",
   login: "/login",
@@ -50,6 +52,7 @@ const PATH_TO_PAGE = {
   "/privacy": "privacy",
   "/privacy-policy": "privacy",
   "/terms": "terms",
+  "/refund-policy": "refund",
   "/cookie": "cookie",
   "/profile": "profile",
   "/login": "login",
@@ -620,12 +623,19 @@ export default function App() {
   );
 
   const updateRentalStatus = useCallback(
-    async (rentalId, newStatus) => {
+    async (rentalId, newStatus, meta = {}) => {
       const target = rentals.find((r) => String(r.id) === String(rentalId));
+      const { returnedAt, depositStatus, returnNotes } = meta;
+
       if (isSupabaseConfigured && supabase) {
+        const dbUpdate = { status: newStatus };
+        if (returnedAt !== undefined) dbUpdate.returned_at = returnedAt;
+        if (depositStatus !== undefined) dbUpdate.deposit_status = depositStatus;
+        if (returnNotes !== undefined) dbUpdate.return_notes = returnNotes;
+
         const { error } = await supabase
           .from("rentals")
-          .update({ status: newStatus })
+          .update(dbUpdate)
           .eq("id", rentalId);
         if (error) return;
 
@@ -638,7 +648,15 @@ export default function App() {
       }
       setRentals((prev) =>
         prev.map((r) =>
-          String(r.id) === String(rentalId) ? { ...r, status: newStatus } : r
+          String(r.id) === String(rentalId)
+            ? {
+                ...r,
+                status: newStatus,
+                ...(returnedAt !== undefined ? { returnedAt } : {}),
+                ...(depositStatus !== undefined ? { depositStatus } : {}),
+                ...(returnNotes !== undefined ? { returnNotes } : {}),
+              }
+            : r
         )
       );
       if (target && (newStatus === "completed" || newStatus === "cancelled")) {
@@ -806,6 +824,7 @@ export default function App() {
                   <Route path="/privacy" element={<PrivacyPage />} />
                   <Route path="/privacy-policy" element={<PrivacyPage />} />
                   <Route path="/terms" element={<TermsPage />} />
+                  <Route path="/refund-policy" element={<RefundPolicyPage />} />
                   <Route path="/cookie" element={<CookiePage />} />
                   <Route
                     path="/profile"

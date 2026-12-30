@@ -140,10 +140,40 @@ function DailyActivityChart({ rentals, rangeDays, isLister }) {
 
 function RentalCard({ rental, isRequest, onStatusChange }) {
   const grandTotal = getRentalAmount(rental);
+  const [confirmReturn, setConfirmReturn] = useState(false);
+  const [damageMode, setDamageMode] = useState(false);
+  const [damageNote, setDamageNote] = useState("");
+  const [noteError, setNoteError] = useState("");
+
+  const handleCleanReturn = () => {
+    onStatusChange(rental.id, "completed", {
+      returnedAt: new Date().toISOString(),
+      depositStatus: "released",
+      returnNotes: "Returned in good condition.",
+    });
+    setConfirmReturn(false);
+    setDamageMode(false);
+  };
+
+  const handleReportDamage = () => {
+    if (!damageNote.trim()) {
+      setNoteError("Please describe the damage or missing accessory.");
+      return;
+    }
+    onStatusChange(rental.id, "completed", {
+      returnedAt: new Date().toISOString(),
+      depositStatus: "held",
+      returnNotes: damageNote.trim(),
+    });
+    setConfirmReturn(false);
+    setDamageMode(false);
+    setDamageNote("");
+    setNoteError("");
+  };
 
   return (
     <div className="rounded-xl border border-white/10 bg-[#111114] p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-      <div>
+      <div className="flex-1 min-w-0">
         <h3 className="font-heading text-base font-semibold text-white">
           {rental.itemTitle}
         </h3>
@@ -176,40 +206,128 @@ function RentalCard({ rental, isRequest, onStatusChange }) {
           <span className="px-2.5 py-0.5 text-xs font-medium rounded-md border border-white/12 bg-white/5 text-[#D4D4D8]">
             {rental.paymentStatus || "Confirmed"}
           </span>
+          {rental.status === "completed" && (
+            <span
+              className={`px-2.5 py-0.5 text-xs font-medium rounded-md border ${
+                rental.depositStatus === "released"
+                  ? "border-[#166534] bg-[#052E16] text-[#86EFAC]"
+                  : "border-[#FACC15]/40 bg-[#FACC15]/10 text-[#FACC15]"
+              }`}
+            >
+              Deposit:{" "}
+              {rental.depositStatus === "released" ? "Released" : "On hold"}
+            </span>
+          )}
         </div>
+
+        {rental.status === "completed" && rental.returnNotes && (
+          <p className="mt-2 text-xs text-[#A1A1AA]">
+            Return note: {rental.returnNotes}
+          </p>
+        )}
 
         {isRequest &&
           onStatusChange &&
           (rental.status === "pending" || rental.status === "active") && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {rental.status === "pending" && (
-                <button
-                  type="button"
-                  onClick={() => onStatusChange(rental.id, "active")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FACC15] text-[#09090B] text-xs font-semibold hover:bg-[#FDE047] transition-colors"
-                >
-                  <CheckCircle2 size={13} strokeWidth={2} />
-                  Mark Active
-                </button>
+            <div className="mt-3 space-y-2.5">
+              {!confirmReturn ? (
+                <div className="flex flex-wrap gap-2">
+                  {rental.status === "pending" && (
+                    <button
+                      type="button"
+                      onClick={() => onStatusChange(rental.id, "active")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FACC15] text-[#09090B] text-xs font-semibold hover:bg-[#FDE047] transition-colors"
+                    >
+                      <CheckCircle2 size={13} strokeWidth={2} />
+                      Mark Active
+                    </button>
+                  )}
+                  {rental.status === "active" && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReturn(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FACC15] text-[#09090B] text-xs font-semibold hover:bg-[#FDE047] transition-colors"
+                    >
+                      <CheckCircle2 size={13} strokeWidth={2} />
+                      Mark Completed
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange(rental.id, "cancelled")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-500/30 bg-red-500/10 text-xs font-medium text-red-400 hover:bg-red-500/20 transition-colors"
+                  >
+                    <XCircle size={13} strokeWidth={1.75} />
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-white/15 bg-[#09090B] p-3.5 space-y-3">
+                  <p className="text-xs font-medium text-white">
+                    Confirm item return condition:
+                  </p>
+                  {!damageMode ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCleanReturn}
+                        className="px-3 py-1.5 rounded-md bg-[#15803D] text-white text-xs font-semibold hover:bg-[#166534] transition-colors"
+                      >
+                        Returned in good condition - Refund full deposit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDamageMode(true)}
+                        className="px-3 py-1.5 rounded-md border border-[#FACC15]/40 bg-[#FACC15]/10 text-[#FACC15] text-xs font-semibold hover:bg-[#FACC15]/20 transition-colors"
+                      >
+                        Report damage / missing accessory
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReturn(false)}
+                        className="px-3 py-1.5 rounded-md border border-white/12 text-xs text-[#A1A1AA] hover:text-white"
+                      >
+                        Back
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={2}
+                        value={damageNote}
+                        onChange={(e) => {
+                          setDamageNote(e.target.value);
+                          if (noteError) setNoteError("");
+                        }}
+                        placeholder="Describe the damage or missing accessory (deposit will stay on hold for review)..."
+                        className="w-full rounded-md border border-white/15 bg-[#111114] px-3 py-2 text-xs text-white outline-none focus:border-[#FACC15]"
+                      />
+                      {noteError && (
+                        <p className="text-[11px] text-red-400">{noteError}</p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={handleReportDamage}
+                          className="px-3 py-1.5 rounded-md bg-[#FACC15] text-[#09090B] text-xs font-semibold hover:bg-[#FDE047]"
+                        >
+                          Hold Deposit &amp; Flag Return
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDamageMode(false);
+                            setNoteError("");
+                          }}
+                          className="px-3 py-1.5 rounded-md border border-white/12 text-xs text-[#A1A1AA] hover:text-white"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
-              {rental.status === "active" && (
-                <button
-                  type="button"
-                  onClick={() => onStatusChange(rental.id, "completed")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FACC15] text-[#09090B] text-xs font-semibold hover:bg-[#FDE047] transition-colors"
-                >
-                  <CheckCircle2 size={13} strokeWidth={2} />
-                  Mark Completed
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onStatusChange(rental.id, "cancelled")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-500/30 bg-red-500/10 text-xs font-medium text-red-400 hover:bg-red-500/20 transition-colors"
-              >
-                <XCircle size={13} strokeWidth={1.75} />
-                Cancel
-              </button>
             </div>
           )}
       </div>

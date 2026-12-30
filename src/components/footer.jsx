@@ -139,6 +139,15 @@ export default function Footer({ navigate }) {
               <li>
                 <button
                   type="button"
+                  onClick={() => navigate("refund")}
+                  className="text-[#A1A1AA] hover:text-white transition-colors"
+                >
+                  Refund &amp; Return Policy
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={() => navigate("cookie")}
                   className="text-[#A1A1AA] hover:text-white transition-colors"
                 >
