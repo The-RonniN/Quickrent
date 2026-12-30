@@ -1,7 +1,4 @@
-// Generates an Amazon/Flipkart-style print-ready Tax Invoice + Payment Receipt PDF.
-// Document order:
-//   1. Tax Invoice (Order & billing details, itemized charges, delivery/pickup address)
-//   2. Payment Receipt (Transaction reference, payment method, status, refund terms)
+// Generates a traditional Amazon / Flipkart style single-page A4 Tax Invoice PDF.
 // All dynamic values are HTML-escaped to prevent XSS.
 
 function escapeHtml(value) {
@@ -18,8 +15,8 @@ function formatDate(date) {
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "-";
   return d.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
+    day: "2-digit",
+    month: "2-digit",
     year: "numeric",
   });
 }
@@ -37,6 +34,43 @@ function formatAddress(rental) {
   return parts.join("<br />");
 }
 
+function amountToWords(num) {
+  const n = Math.round(Number(num) || 0);
+  if (n === 0) return "Zero Only";
+
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  const twoDigits = (x) =>
+    x < 20 ? ones[x] : `${tens[Math.floor(x / 10)]}${x % 10 ? ` ${ones[x % 10]}` : ""}`;
+
+  const threeDigits = (x) => {
+    const h = Math.floor(x / 100);
+    const r = x % 100;
+    return `${h ? `${ones[h]} Hundred${r ? " " : ""}` : ""}${r ? twoDigits(r) : ""}`;
+  };
+
+  let rem = n;
+  const parts = [];
+  const crore = Math.floor(rem / 10000000);
+  rem %= 10000000;
+  const lakh = Math.floor(rem / 100000);
+  rem %= 100000;
+  const thousand = Math.floor(rem / 1000);
+  rem %= 1000;
+
+  if (crore) parts.push(`${twoDigits(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (rem) parts.push(threeDigits(rem));
+
+  return `INR ${parts.join(" ")} Only`;
+}
+
 export function generateReceiptPDF(rental) {
   if (!rental) return;
 
@@ -52,14 +86,7 @@ export function generateReceiptPDF(rental) {
     Number(rental.itemPrice ?? rental.price_per_day) ||
     Math.round(totalPrice / days);
 
-  const now = new Date().toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
+  const nowDate = formatDate(new Date());
   const orderId = escapeHtml(rental.receiptId || rental.receipt_id || "-");
   const invoiceNumber = escapeHtml(
     rental.invoiceNumber || `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`
@@ -83,6 +110,7 @@ export function generateReceiptPDF(rental) {
     rental.deliveryMethod === "delivery" ? "Home Delivery" : "Self Pickup";
   const deliverySlot = escapeHtml(rental.deliverySlot || "Coordinate with owner");
   const addressHtml = formatAddress(rental);
+  const words = escapeHtml(amountToWords(grandTotal));
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -90,130 +118,297 @@ export function generateReceiptPDF(rental) {
   <meta charset="UTF-8" />
   <title>QuickRent Invoice ${invoiceNumber}</title>
   <style>
+    @page { size: A4; margin: 12mm; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #09090b; background: #fff; line-height: 1.45; font-size: 13px; }
-    .doc { max-width: 780px; margin: 0 auto; padding: 36px 40px; }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #09090b; padding-bottom: 18px; margin-bottom: 22px; }
-    .brand { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
-    .brand span { color: #09090b; }
-    .brand-sub { font-size: 11px; color: #6b7280; margin-top: 2px; }
-    .doc-meta { text-align: right; }
-    .doc-title { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #09090b; }
-    .doc-meta p { font-size: 12px; color: #4b5563; margin-top: 2px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 22px; }
-    .box { border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px 14px; background: #f9fafb; }
-    .box-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280; margin-bottom: 6px; }
-    .box p { font-size: 12px; color: #09090b; line-height: 1.5; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 18px; border: 1px solid #e5e7eb; }
-    th { background: #09090b; color: #fff; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 12px; text-align: left; }
-    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
-    td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
-    tr.subtotal td { background: #f9fafb; }
-    tr.grand td { background: #f4f4f5; border-top: 2px solid #09090b; border-bottom: none; font-size: 14px; font-weight: 700; color: #09090b; }
-    .receipt-card { margin-top: 28px; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; }
-    .receipt-head { background: #f3f4f6; padding: 10px 14px; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; }
-    .receipt-head h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-    .status-pill { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
-    .receipt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; padding: 14px; font-size: 12px; }
-    .kv { display: flex; justify-content: space-between; border-bottom: 1px dashed #e5e7eb; padding: 4px 0; gap: 12px; }
-    .kv span:first-child { color: #6b7280; }
-    .kv strong { color: #09090b; text-align: right; font-variant-numeric: tabular-nums; }
-    .terms { margin-top: 22px; padding-top: 14px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #6b7280; line-height: 1.6; }
-    .footer { margin-top: 18px; display: flex; justify-content: space-between; font-size: 11px; color: #6b7280; }
-    @media print { .doc { padding: 18px 20px; } }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #000;
+      background: #fff;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .sheet {
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      border: 1px solid #000;
+      padding: 14px 16px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #000;
+      margin-bottom: 10px;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub { font-size: 10px; color: #333; margin-top: 2px; }
+    .doc-right { text-align: right; }
+    .doc-title { font-size: 12px; font-weight: 700; }
+    .doc-sub { font-size: 10px; color: #333; }
+
+    .addr-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+    }
+    .addr-table td {
+      width: 50%;
+      vertical-align: top;
+      padding: 4px 6px 8px 0;
+    }
+    .addr-table td.right {
+      text-align: right;
+      padding: 4px 0 8px 6px;
+    }
+    .label {
+      font-size: 10px;
+      font-weight: 700;
+      margin-bottom: 2px;
+      display: block;
+    }
+
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      border-top: 1px solid #000;
+      border-bottom: 1px solid #000;
+    }
+    .meta-table td {
+      padding: 6px 8px;
+      vertical-align: top;
+      font-size: 10.5px;
+      border-right: 1px solid #000;
+    }
+    .meta-table td:last-child { border-right: none; }
+
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 0;
+      border: 1px solid #000;
+    }
+    .items-table th {
+      background: #e8e8e8;
+      border: 1px solid #000;
+      padding: 6px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      text-align: left;
+    }
+    .items-table td {
+      border: 1px solid #000;
+      padding: 6px 7px;
+      font-size: 10.5px;
+      vertical-align: top;
+    }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .center { text-align: center; }
+
+    .total-row td {
+      font-weight: 700;
+      font-size: 11px;
+      background: #f5f5f5;
+    }
+    .words-row td {
+      font-size: 10.5px;
+      padding: 6px 7px;
+      border: 1px solid #000;
+      border-top: none;
+    }
+    .pay-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      border: 1px solid #000;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .pay-table th {
+      background: #e8e8e8;
+      border: 1px solid #000;
+      padding: 5px 7px;
+      font-size: 10px;
+      text-align: left;
+    }
+    .pay-table td {
+      border: 1px solid #000;
+      padding: 5px 7px;
+      font-size: 10px;
+      width: 25%;
+    }
+    .sig-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px solid #000;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .terms {
+      width: 64%;
+      font-size: 9.5px;
+      color: #222;
+      line-height: 1.45;
+    }
+    .sig {
+      width: 32%;
+      text-align: right;
+      font-size: 10px;
+    }
+    .sig-box {
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .foot-note {
+      margin-top: 8px;
+      text-align: center;
+      font-size: 9px;
+      color: #444;
+    }
   </style>
 </head>
 <body>
-  <div class="doc">
-    <div class="top">
+  <div class="sheet">
+    <div class="header">
       <div>
-        <div class="brand">Quick<span>Rent</span></div>
-        <div class="brand-sub">Local Product Rental Marketplace · support@quickrent.in</div>
+        <div class="brand">QuickRent</div>
+        <div class="brand-sub">support@quickrent.in | Local Product Rental Marketplace</div>
       </div>
-      <div class="doc-meta">
-        <div class="doc-title">Tax Invoice</div>
-        <p><strong>Invoice No:</strong> ${invoiceNumber}</p>
-        <p><strong>Order ID:</strong> ${orderId}</p>
-        <p><strong>Invoice Date:</strong> ${escapeHtml(now)}</p>
+      <div class="doc-right">
+        <div class="doc-title">Tax Invoice / Bill of Supply / Cash Memo</div>
+        <div class="doc-sub">(Original for Recipient)</div>
       </div>
     </div>
 
-    <div class="grid-3">
-      <div class="box">
-        <div class="box-label">Rented By (Owner)</div>
-        <p><strong>${ownerName}</strong><br />City: ${itemCity}<br />Category: ${itemCategory}</p>
-      </div>
-      <div class="box">
-        <div class="box-label">Billing Details (Customer)</div>
-        <p><strong>${renterName}</strong><br />${renterEmail}<br />Phone: ${renterPhone}</p>
-      </div>
-      <div class="box">
-        <div class="box-label">${fulfillmentLabel} Address</div>
-        <p>${addressHtml}</p>
-      </div>
-    </div>
+    <table class="addr-table">
+      <tr>
+        <td>
+          <span class="label">Sold / Rented By:</span>
+          <strong>${ownerName}</strong><br />
+          City: ${itemCity}<br />
+          Category: ${itemCategory}
+        </td>
+        <td class="right">
+          <span class="label">Billing Address:</span>
+          <strong>${renterName}</strong><br />
+          ${renterEmail}<br />
+          Phone: ${renterPhone}
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <span class="label">Place of Supply:</span>
+          ${itemCity}
+        </td>
+        <td class="right">
+          <span class="label">${fulfillmentLabel} Address:</span>
+          ${addressHtml}
+        </td>
+      </tr>
+    </table>
 
-    <table>
+    <table class="meta-table">
+      <tr>
+        <td><strong>Order Number:</strong> ${orderId}</td>
+        <td><strong>Order Date:</strong> ${escapeHtml(nowDate)}</td>
+        <td><strong>Invoice Number:</strong> ${invoiceNumber}</td>
+        <td><strong>Invoice Date:</strong> ${escapeHtml(nowDate)}</td>
+      </tr>
+    </table>
+
+    <table class="items-table">
       <thead>
         <tr>
+          <th class="center" style="width:6%;">Sl.</th>
           <th style="width:46%;">Description</th>
-          <th>Period / Qty</th>
-          <th class="num">Unit Rate</th>
-          <th class="num">Amount (INR)</th>
+          <th class="num" style="width:14%;">Unit Price</th>
+          <th class="center" style="width:14%;">Qty / Days</th>
+          <th class="num" style="width:20%;">Total Amount</th>
         </tr>
       </thead>
       <tbody>
         <tr>
+          <td class="center">1</td>
           <td>
             <strong>${itemTitle}</strong><br />
-            <span style="font-size:11px;color:#6b7280;">Condition: ${itemCondition} · ${startDate} to ${endDate}</span>
+            Condition: ${itemCondition} | Rental Period: ${startDate} to ${endDate}
           </td>
-          <td>${days} day${days > 1 ? "s" : ""}</td>
           <td class="num">₹${dailyRate.toFixed(2)}</td>
+          <td class="center">${days} day${days > 1 ? "s" : ""}</td>
           <td class="num">₹${totalPrice.toFixed(2)}</td>
         </tr>
-        <tr class="subtotal">
-          <td colspan="3">Fulfillment Fee (${fulfillmentLabel})</td>
-          <td class="num">${deliveryFee === 0 ? "Free" : `₹${deliveryFee.toFixed(2)}`}</td>
+        <tr>
+          <td class="center">2</td>
+          <td>Fulfillment Charge (${fulfillmentLabel})</td>
+          <td class="num">-</td>
+          <td class="center">1</td>
+          <td class="num">${deliveryFee === 0 ? "₹0.00" : `₹${deliveryFee.toFixed(2)}`}</td>
         </tr>
-        <tr class="subtotal">
-          <td colspan="3">Platform Service Fee (2%)</td>
+        <tr>
+          <td class="center">3</td>
+          <td>Platform Service Fee (2%)</td>
+          <td class="num">-</td>
+          <td class="center">1</td>
           <td class="num">₹${platformFee.toFixed(2)}</td>
         </tr>
-        <tr class="subtotal">
-          <td colspan="3">Refundable Security Deposit (returned post inspection)</td>
+        <tr>
+          <td class="center">4</td>
+          <td>Refundable Security Deposit (returned after inspection)</td>
+          <td class="num">-</td>
+          <td class="center">1</td>
           <td class="num">₹${deposit.toFixed(2)}</td>
         </tr>
-        <tr class="grand">
-          <td colspan="3">Total Paid</td>
-          <td class="num" style="color:#09090b;">₹${grandTotal.toFixed(2)}</td>
+        <tr class="total-row">
+          <td colspan="4" style="text-align:right;">TOTAL:</td>
+          <td class="num">₹${grandTotal.toFixed(2)}</td>
         </tr>
       </tbody>
     </table>
 
-    <div class="receipt-card">
-      <div class="receipt-head">
-        <h2>Payment Receipt &amp; Fulfillment Summary</h2>
-        <span class="status-pill">${paymentStatus.toUpperCase()}</span>
+    <table style="width:100%;border-collapse:collapse;">
+      <tr class="words-row">
+        <td><strong>Amount in Words:</strong> ${words}</td>
+      </tr>
+    </table>
+
+    <table class="pay-table">
+      <thead>
+        <tr>
+          <th colspan="4">Payment &amp; Fulfillment Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Transaction ID</strong><br />${paymentId}</td>
+          <td><strong>Payment Mode</strong><br />${paymentMethod}</td>
+          <td><strong>Fulfillment / Slot</strong><br />${fulfillmentLabel}<br />${deliverySlot}</td>
+          <td><strong>Status</strong><br /><strong>${paymentStatus.toUpperCase()}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="sig-row">
+      <div class="terms">
+        <strong>Terms &amp; Security Deposit Note:</strong><br />
+        The refundable security deposit of ₹${deposit.toFixed(2)} is returned after the item is handed back on or before ${endDate} in the stated condition. Please inspect all accessories at handover.
       </div>
-      <div class="receipt-grid">
-        <div class="kv"><span>Payment Reference</span><strong>${paymentId}</strong></div>
-        <div class="kv"><span>Payment Method</span><strong>${paymentMethod}</strong></div>
-        <div class="kv"><span>Fulfillment Mode</span><strong>${fulfillmentLabel}</strong></div>
-        <div class="kv"><span>Time Slot</span><strong>${deliverySlot}</strong></div>
-        <div class="kv"><span>Rental Start Date</span><strong>${startDate}</strong></div>
-        <div class="kv"><span>Return Due Date</span><strong>${endDate}</strong></div>
+      <div class="sig">
+        <div class="sig-box">For QuickRent Marketplace</div>
+        <div>Authorized Signatory</div>
       </div>
     </div>
 
-    <div class="terms">
-      <strong>Notes &amp; Refund Policy:</strong>
-      The refundable security deposit of ₹${deposit.toFixed(2)} will be returned to the customer after the product is returned on or before ${endDate} and passes condition inspection. Please verify all accessories during handover.
-    </div>
-
-    <div class="footer">
-      <span>This is a computer-generated invoice and payment receipt. No signature is required.</span>
-      <span>Order Ref: ${orderId}</span>
+    <div class="foot-note">
+      This is a computer-generated invoice and does not require a physical signature.
     </div>
   </div>
 </body>

@@ -58,7 +58,7 @@ export default function Hero({ navigate }) {
         id="qr-hero-section"
         className="relative overflow-hidden bg-[#09090B] text-white min-h-[100svh] flex items-center"
       >
-        <GhostFibers speed={1} opacity={0.9} />
+        <GhostFibers speed={0.8} opacity={0.9} intro={false} />
 
         <div className="relative z-10 w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-28 pb-20 sm:pt-32 sm:pb-24">
           <div className="max-w-4xl">

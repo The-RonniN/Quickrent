@@ -1,24 +1,18 @@
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024; // 8 MB source cap
 
-/**
- * Validates and compresses an uploaded image file to a lightweight JPEG Data URL
- * using an offscreen canvas. When Supabase Storage is connected, this same helper
- * can return a Blob/File for direct bucket upload.
- */
-export function compressImageFile(file, options = {}) {
-  const { maxWidth = 1000, quality = 0.78 } = options;
+function validateImageFile(file) {
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    throw new Error(`${file.name}: Only JPG, PNG, or WebP images are allowed.`);
+  }
+  if (file.size > MAX_SOURCE_BYTES) {
+    throw new Error(`${file.name}: File must be 8 MB or smaller.`);
+  }
+}
 
+function renderToCanvas(file, maxWidth) {
   return new Promise((resolve, reject) => {
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      reject(new Error(`${file.name}: Only JPG, PNG, or WebP images are allowed.`));
-      return;
-    }
-    if (file.size > MAX_SOURCE_BYTES) {
-      reject(new Error(`${file.name}: File must be 8 MB or smaller.`));
-      return;
-    }
-
+    validateImageFile(file);
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
 
@@ -40,9 +34,7 @@ export function compressImageFile(file, options = {}) {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, targetW, targetH);
         ctx.drawImage(img, 0, 0, targetW, targetH);
-
-        const dataUrl = canvas.toDataURL("image/jpeg", quality);
-        resolve(dataUrl);
+        resolve(canvas);
       } catch (err) {
         reject(err);
       } finally {
@@ -56,5 +48,39 @@ export function compressImageFile(file, options = {}) {
     };
 
     img.src = objectUrl;
+  });
+}
+
+/**
+ * Validates and compresses an uploaded image file to a lightweight JPEG Data URL
+ * for local preview mode.
+ */
+export async function compressImageFile(file, options = {}) {
+  const { maxWidth = 1000, quality = 0.78 } = options;
+  const canvas = await renderToCanvas(file, maxWidth);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+/**
+ * Compresses an uploaded image to a lightweight WebP Blob (falls back to JPEG)
+ * for direct upload to Supabase Storage `item-images` bucket.
+ */
+export async function compressImageToBlob(file, options = {}) {
+  const { maxWidth = 1000, quality = 0.78 } = options;
+  const canvas = await renderToCanvas(file, maxWidth);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error(`${file.name}: Failed to compress image.`));
+          return;
+        }
+        const ext = blob.type === "image/webp" ? "webp" : "jpg";
+        resolve({ blob, contentType: blob.type, ext });
+      },
+      "image/webp",
+      quality
+    );
   });
 }

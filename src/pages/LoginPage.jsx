@@ -2,8 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
 import AuthLayout, { PasswordRequirements } from "../components/AuthLayout";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 import { GMAIL_REGEX, isPasswordStrong } from "../utils/authValidation";
 import { useAuth } from "../context/AuthContext";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { mapProfile } from "../lib/mappers";
 
 const ACCOUNTS_KEY = "qr_accounts";
 
@@ -33,11 +36,11 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     const nextFieldErrors = {};
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedEmail) {
       nextFieldErrors.email = "Email is required.";
@@ -57,6 +60,29 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
+      if (isSupabaseConfigured && supabase) {
+        const { data, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email: trimmedEmail,
+            password,
+          });
+        if (signInError) {
+          setError(signInError.message || "Incorrect email or password.");
+          return;
+        }
+        const { data: profileRow } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        handleLogin(mapProfile(profileRow, data.user), {
+          remember: rememberMe,
+        });
+        routerNavigate(redirectTo, { replace: true });
+        return;
+      }
+
       const account = findAccount(trimmedEmail);
       if (!account) {
         setError("No account found with this email. Please sign up first.");
@@ -209,6 +235,12 @@ export default function LoginPage() {
           )}
         </button>
       </form>
+
+      <GoogleAuthButton
+        label="Continue with Google"
+        redirectTo={redirectTo}
+        onError={setError}
+      />
 
       <p className="auth-switch-text">
         Don&apos;t have an account?{" "}

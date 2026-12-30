@@ -11,6 +11,8 @@ import Navbar from "./components/Navbar";
 import Hero from "./pages/Hero";
 import Footer from "./components/footer";
 import { PageSkeleton } from "./components/Skeletons";
+import { supabase, isSupabaseConfigured } from "./lib/supabase";
+import { mapProfile, mapItem, mapRental } from "./lib/mappers";
 
 const RentPage = lazy(() => import("./pages/RentPage"));
 const ItemDetailPage = lazy(() => import("./pages/ItemDetailPage"));
@@ -23,6 +25,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const SignupPage = lazy(() => import("./pages/SignupPage"));
 const ForgotPassword = lazy(() => import("./components/ForgotPassword"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 const PAGE_TO_PATH = {
@@ -243,31 +246,133 @@ export default function App() {
   const isAuthRoute =
     location.pathname === "/login" ||
     location.pathname === "/signup" ||
-    location.pathname === "/forgot-password";
+    location.pathname === "/forgot-password" ||
+    location.pathname === "/reset-password";
 
   const [selectedItem, setSelectedItem] = useState(null);
-  const [user, setUser] = useState(() => readStoredUser());
+  const [user, setUser] = useState(() =>
+    isSupabaseConfigured ? null : readStoredUser()
+  );
   const [items, setItems] = useState(() => {
+    if (isSupabaseConfigured) return [];
     const saved = safeReadStorage("qr_items", []);
     return Array.isArray(saved) && saved.length > 0 ? saved : getDemoItems();
   });
   const [rentals, setRentals] = useState(() =>
-    safeReadStorage("qr_rentals", [])
+    isSupabaseConfigured ? [] : safeReadStorage("qr_rentals", [])
   );
   const [wishlist, setWishlist] = useState(() =>
-    safeReadStorage("qr_wishlist", [])
+    isSupabaseConfigured ? [] : safeReadStorage("qr_wishlist", [])
   );
 
+  // Clear stale preview localStorage data when Supabase is active
   useEffect(() => {
-    safeWriteStorage("qr_items", items);
+    if (!isSupabaseConfigured) return;
+    try {
+      localStorage.removeItem("qr_items");
+      localStorage.removeItem("qr_rentals");
+      localStorage.removeItem("qr_wishlist");
+      localStorage.removeItem("qr_accounts");
+      localStorage.removeItem("qr_user");
+      sessionStorage.removeItem("qr_user");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    let active = true;
+
+    const loadProfileForUser = async (authUser) => {
+      if (!authUser) {
+        if (active) setUser(null);
+        return;
+      }
+      const { data: profileRow } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", authUser.id)
+        .maybeSingle();
+      if (active) setUser(mapProfile(profileRow, authUser));
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      loadProfileForUser(data?.session?.user ?? null);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        loadProfileForUser(session?.user ?? null);
+      }
+    );
+
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    let active = true;
+
+    const fetchItems = async () => {
+      const { data, error } = await supabase
+        .from("items")
+        .select("*, item_images(id, storage_path, public_url, sort_order)")
+        .order("created_at", { ascending: false });
+      if (!error && Array.isArray(data) && active) {
+        setItems(data.map(mapItem));
+      }
+    };
+
+    fetchItems();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    if (!user?.id || typeof user.id !== "string") {
+      return undefined;
+    }
+    let active = true;
+
+    const fetchPrivateData = async () => {
+      const [wishRes, rentRes] = await Promise.all([
+        supabase.from("wishlists").select("item_id").eq("user_id", user.id),
+        supabase
+          .from("rentals")
+          .select("*")
+          .or(`renter_id.eq.${user.id},owner_id.eq.${user.id}`)
+          .order("created_at", { ascending: false }),
+      ]);
+      if (active && !wishRes.error && Array.isArray(wishRes.data)) {
+        setWishlist(wishRes.data.map((w) => w.item_id));
+      }
+      if (active && !rentRes.error && Array.isArray(rentRes.data)) {
+        setRentals(rentRes.data.map(mapRental));
+      }
+    };
+
+    fetchPrivateData();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) safeWriteStorage("qr_items", items);
   }, [items]);
 
   useEffect(() => {
-    safeWriteStorage("qr_rentals", rentals);
+    if (!isSupabaseConfigured) safeWriteStorage("qr_rentals", rentals);
   }, [rentals]);
 
   useEffect(() => {
-    safeWriteStorage("qr_wishlist", wishlist);
+    if (!isSupabaseConfigured) safeWriteStorage("qr_wishlist", wishlist);
   }, [wishlist]);
 
   useEffect(() => {
@@ -341,8 +446,13 @@ export default function App() {
     [persistUser]
   );
 
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
     setUser(null);
+    setWishlist([]);
+    setRentals([]);
     try {
       localStorage.removeItem("qr_user");
       sessionStorage.removeItem("qr_user");
@@ -353,25 +463,103 @@ export default function App() {
     routerNavigate("/");
   }, [routerNavigate]);
 
-  const updateUserRole = useCallback((newRole) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const updated = { ...prev, role: newRole };
-      try {
-        if (localStorage.getItem("qr_user")) {
-          localStorage.setItem("qr_user", JSON.stringify(updated));
-        } else {
-          sessionStorage.setItem("qr_user", JSON.stringify(updated));
-        }
-      } catch {
-        // Ignore storage errors
+  const updateUserRole = useCallback(
+    async (newRole) => {
+      if (isSupabaseConfigured && supabase && user?.id) {
+        const { error } = await supabase
+          .from("profiles")
+          .update({ role: newRole })
+          .eq("id", user.id);
+        if (error) return;
       }
-      return updated;
-    });
-  }, []);
+      setUser((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, role: newRole };
+        if (!isSupabaseConfigured) {
+          try {
+            if (localStorage.getItem("qr_user")) {
+              localStorage.setItem("qr_user", JSON.stringify(updated));
+            } else {
+              sessionStorage.setItem("qr_user", JSON.stringify(updated));
+            }
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return updated;
+      });
+    },
+    [user]
+  );
 
   const addItem = useCallback(
-    (itemData) => {
+    async (itemData) => {
+      if (isSupabaseConfigured && supabase && user?.id) {
+        const { data: created, error } = await supabase
+          .from("items")
+          .insert({
+            owner_id: user.id,
+            title: itemData.title,
+            category: itemData.category,
+            description: itemData.description,
+            price_per_day: Number(itemData.price),
+            deposit: Number(itemData.deposit || 0),
+            city: itemData.city,
+            condition: itemData.condition,
+            available_from: itemData.availableFrom || null,
+            is_available: true,
+          })
+          .select("*")
+          .single();
+
+        if (error || !created) {
+          throw new Error(error?.message || "Could not create listing.");
+        }
+
+        const uploadedRecords = [];
+        const rawImages = Array.isArray(itemData.images) ? itemData.images : [];
+        for (let i = 0; i < rawImages.length; i++) {
+          const entry = rawImages[i];
+          if (entry && typeof entry === "object" && entry.blob) {
+            const ext = entry.ext || "webp";
+            const fileName = `${crypto.randomUUID()}.${ext}`;
+            const storagePath = `${user.id}/${created.id}/${fileName}`;
+            const { error: upErr } = await supabase.storage
+              .from("item-images")
+              .upload(storagePath, entry.blob, {
+                contentType: entry.contentType || "image/webp",
+                cacheControl: "31536000",
+                upsert: false,
+              });
+            if (!upErr) {
+              const { data: pub } = supabase.storage
+                .from("item-images")
+                .getPublicUrl(storagePath);
+              const { data: imgRow } = await supabase
+                .from("item_images")
+                .insert({
+                  item_id: created.id,
+                  owner_id: user.id,
+                  storage_path: storagePath,
+                  public_url: pub.publicUrl,
+                  sort_order: i,
+                })
+                .select("*")
+                .single();
+              if (imgRow) uploadedRecords.push(imgRow);
+            }
+          }
+        }
+
+        const mapped = mapItem({
+          ...created,
+          item_images: uploadedRecords,
+          owner_name: user.name,
+        });
+        setItems((prev) => [mapped, ...prev]);
+        return mapped;
+      }
+
       const newItem = {
         ...itemData,
         id: Date.now(),
@@ -389,20 +577,65 @@ export default function App() {
     [user]
   );
 
-  const updateItem = useCallback((itemId, updates) => {
+  const updateItem = useCallback(async (itemId, updates) => {
+    if (isSupabaseConfigured && supabase) {
+      const dbUpdates = {};
+      if (updates.title !== undefined) dbUpdates.title = updates.title;
+      if (updates.description !== undefined) dbUpdates.description = updates.description;
+      if (updates.price !== undefined) dbUpdates.price_per_day = Number(updates.price);
+      if (updates.deposit !== undefined) dbUpdates.deposit = Number(updates.deposit);
+      if (updates.city !== undefined) dbUpdates.city = updates.city;
+      if (updates.condition !== undefined) dbUpdates.condition = updates.condition;
+      if (updates.isAvailable !== undefined) dbUpdates.is_available = updates.isAvailable;
+      if (updates.rentedTill !== undefined) dbUpdates.rented_till = updates.rentedTill;
+
+      const { error } = await supabase
+        .from("items")
+        .update(dbUpdates)
+        .eq("id", itemId);
+      if (error) return;
+    }
     setItems((prev) =>
       prev.map((it) => (String(it.id) === String(itemId) ? { ...it, ...updates } : it))
     );
   }, []);
 
-  const deleteItem = useCallback((itemId) => {
-    setItems((prev) => prev.filter((it) => String(it.id) !== String(itemId)));
-    setWishlist((prev) => prev.filter((id) => String(id) !== String(itemId)));
-  }, []);
+  const deleteItem = useCallback(
+    async (itemId) => {
+      if (isSupabaseConfigured && supabase) {
+        const target = items.find((it) => String(it.id) === String(itemId));
+        const paths = (target?.imageRecords || [])
+          .map((img) => img.storage_path)
+          .filter(Boolean);
+        if (paths.length > 0) {
+          await supabase.storage.from("item-images").remove(paths);
+        }
+        const { error } = await supabase.from("items").delete().eq("id", itemId);
+        if (error) return;
+      }
+      setItems((prev) => prev.filter((it) => String(it.id) !== String(itemId)));
+      setWishlist((prev) => prev.filter((id) => String(id) !== String(itemId)));
+    },
+    [items]
+  );
 
   const updateRentalStatus = useCallback(
-    (rentalId, newStatus) => {
+    async (rentalId, newStatus) => {
       const target = rentals.find((r) => String(r.id) === String(rentalId));
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase
+          .from("rentals")
+          .update({ status: newStatus })
+          .eq("id", rentalId);
+        if (error) return;
+
+        if (target && (newStatus === "completed" || newStatus === "cancelled")) {
+          await supabase
+            .from("items")
+            .update({ is_available: true, rented_till: null })
+            .eq("id", target.itemId);
+        }
+      }
       setRentals((prev) =>
         prev.map((r) =>
           String(r.id) === String(rentalId) ? { ...r, status: newStatus } : r
@@ -456,13 +689,32 @@ export default function App() {
     [user]
   );
 
-  const toggleWishlist = useCallback((itemId) => {
-    setWishlist((prev) =>
-      prev.includes(itemId)
-        ? prev.filter((id) => id !== itemId)
-        : [...prev, itemId]
-    );
-  }, []);
+  const toggleWishlist = useCallback(
+    async (itemId) => {
+      const exists = wishlist.includes(itemId);
+      if (isSupabaseConfigured && supabase && user?.id) {
+        if (exists) {
+          const { error } = await supabase
+            .from("wishlists")
+            .delete()
+            .eq("user_id", user.id)
+            .eq("item_id", itemId);
+          if (error) return;
+        } else {
+          const { error } = await supabase
+            .from("wishlists")
+            .insert({ user_id: user.id, item_id: itemId });
+          if (error) return;
+        }
+      }
+      setWishlist((prev) =>
+        prev.includes(itemId)
+          ? prev.filter((id) => id !== itemId)
+          : [...prev, itemId]
+      );
+    },
+    [wishlist, user]
+  );
 
   const navigate = useCallback(
     (page, item = null) => {
@@ -567,6 +819,7 @@ export default function App() {
                       <ForgotPassword onBack={() => routerNavigate("/login")} />
                     }
                   />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>

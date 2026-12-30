@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Package,
   MapPin,
@@ -122,6 +124,36 @@ export default function ItemDetailPage({ item: itemProp, navigate, openAuth }) {
                   ? "Available now"
                   : `Booked till ${new Date(item.rentedTill).toLocaleDateString("en-IN")}`}
               </span>
+
+              {photos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous image"
+                    onClick={() => {
+                      setImgError(false);
+                      setActiveImg((i) => (i - 1 + photos.length) % photos.length);
+                    }}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/25 bg-[#09090B]/70 text-white backdrop-blur-xs hover:bg-[#09090B] transition-colors"
+                  >
+                    <ChevronLeft size={20} strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next image"
+                    onClick={() => {
+                      setImgError(false);
+                      setActiveImg((i) => (i + 1) % photos.length);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/25 bg-[#09090B]/70 text-white backdrop-blur-xs hover:bg-[#09090B] transition-colors"
+                  >
+                    <ChevronRight size={20} strokeWidth={2} />
+                  </button>
+                  <span className="absolute bottom-3 right-3 rounded-md bg-[#09090B]/75 px-2.5 py-1 text-xs font-medium text-white tabular-nums backdrop-blur-xs">
+                    {activeImg + 1} / {photos.length}
+                  </span>
+                </>
+              )}
             </div>
 
             {photos.length > 1 && (

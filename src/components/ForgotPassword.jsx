@@ -1,17 +1,33 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 export default function ForgotPassword({ onBack }) {
   const [view, setView] = useState("forgot");
   const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (!/^[^\s@]+@gmail\.com$/i.test(email.trim())) {
+    const trimmed = email.trim().toLowerCase();
+    if (!/^[^\s@]+@gmail\.com$/i.test(trimmed)) {
       setError("Please enter a valid @gmail.com email address.");
       return;
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      setLoading(true);
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        trimmed,
+        { redirectTo: `${window.location.origin}/reset-password` }
+      );
+      setLoading(false);
+      if (resetError) {
+        setError(resetError.message || "Could not send reset email.");
+        return;
+      }
     }
     setView("sent");
   };
@@ -25,8 +41,9 @@ export default function ForgotPassword({ onBack }) {
               Reset password
             </h1>
             <p className="mt-2 text-sm text-[#4B5563] mb-6">
-              Enter your registered @gmail.com address. Password reset emails
-              will send once backend auth is connected.
+              {isSupabaseConfigured
+                ? "Enter your registered @gmail.com address and we will send you a link to reset your password."
+                : "Enter your registered @gmail.com address. Password reset emails will send once Supabase is configured."}
             </p>
             <div className="mb-4">
               <label className="qr-label" htmlFor="fp-email">
@@ -48,9 +65,10 @@ export default function ForgotPassword({ onBack }) {
             )}
             <button
               type="submit"
-              className="w-full h-11 rounded-md bg-[#09090B] text-white text-sm font-semibold hover:bg-[#27272A] transition-colors"
+              disabled={loading}
+              className="w-full h-11 rounded-md bg-[#09090B] text-white text-sm font-semibold hover:bg-[#27272A] disabled:opacity-60 transition-colors"
             >
-              Send Reset Link
+              {loading ? "Sending..." : "Send Reset Link"}
             </button>
             <button
               type="button"
@@ -67,8 +85,9 @@ export default function ForgotPassword({ onBack }) {
               Check your inbox
             </h1>
             <p className="mt-2 text-sm text-[#4B5563] mb-6">
-              Preview mode: once backend auth is configured, a password reset
-              link will be emailed to <strong>{email}</strong>.
+              {isSupabaseConfigured
+                ? <>A password reset link has been sent to <strong>{email}</strong>.</>
+                : <>Preview mode: add your Supabase keys in <code>.env</code> to send a real reset link to <strong>{email}</strong>.</>}
             </p>
             <button
               type="button"

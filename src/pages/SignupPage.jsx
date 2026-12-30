@@ -7,10 +7,14 @@ import {
   AlertCircle,
   KeyRound,
   Package,
+  CheckCircle2,
 } from "lucide-react";
 import AuthLayout, { PasswordRequirements } from "../components/AuthLayout";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 import { GMAIL_REGEX, isPasswordStrong } from "../utils/authValidation";
 import { useAuth } from "../context/AuthContext";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { mapProfile } from "../lib/mappers";
 
 const ACCOUNTS_KEY = "qr_accounts";
 
@@ -53,6 +57,7 @@ export default function SignupPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [confirmationMsg, setConfirmationMsg] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
 
   const update = (key, value) => {
@@ -64,9 +69,10 @@ export default function SignupPage() {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setConfirmationMsg("");
     const nextErrors = {};
     const trimmedEmail = form.email.trim().toLowerCase();
 
@@ -95,16 +101,44 @@ export default function SignupPage() {
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const existing = getAccounts().find(
-      (a) => a.email?.toLowerCase() === trimmedEmail
-    );
-    if (existing) {
-      setError("An account with this email already exists. Please log in.");
-      return;
-    }
-
     setLoading(true);
     try {
+      if (isSupabaseConfigured && supabase) {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: trimmedEmail,
+          password: form.password,
+          options: {
+            data: {
+              full_name: form.name.trim(),
+              phone: form.phone,
+              city: form.city.trim(),
+              role: form.role,
+            },
+          },
+        });
+        if (signUpError) {
+          setError(signUpError.message || "Could not create account.");
+          return;
+        }
+        if (!data.session) {
+          setConfirmationMsg(
+            `Account created! Check ${trimmedEmail} to verify your email, then log in.`
+          );
+          return;
+        }
+        handleSignup(mapProfile(null, data.user));
+        routerNavigate(redirectTo, { replace: true });
+        return;
+      }
+
+      const existing = getAccounts().find(
+        (a) => a.email?.toLowerCase() === trimmedEmail
+      );
+      if (existing) {
+        setError("An account with this email already exists. Please log in.");
+        return;
+      }
+
       const newUser = {
         id: Date.now(),
         role: form.role,
@@ -114,7 +148,7 @@ export default function SignupPage() {
         city: form.city.trim(),
         joinedDate: new Date().toLocaleDateString("en-IN"),
       };
-      // Local account store until Supabase Auth is connected
+      // Local account store fallback until .env keys are added
       saveAccount({ ...newUser, password: form.password });
       handleSignup(newUser);
       routerNavigate(redirectTo, { replace: true });
@@ -211,6 +245,23 @@ export default function SignupPage() {
         <div className="auth-error-banner" role="alert">
           <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>{error}</span>
+        </div>
+      )}
+
+      {confirmationMsg && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 14,
+            padding: "10px 12px",
+            borderRadius: 6,
+            border: "1px solid #bbf7d0",
+            background: "#f0fdf4",
+            color: "#15803d",
+            fontSize: "0.84rem",
+          }}
+        >
+          {confirmationMsg}
         </div>
       )}
 
@@ -386,7 +437,36 @@ export default function SignupPage() {
                 {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
-            {fieldErrors.confirmPassword && (
+            {form.confirmPassword.length > 0 && (
+              <div
+                role="status"
+                style={{
+                  marginTop: 6,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  fontSize: "0.78rem",
+                  fontWeight: 500,
+                  color:
+                    form.password === form.confirmPassword
+                      ? "#15803D"
+                      : "#B91C1C",
+                }}
+              >
+                {form.password === form.confirmPassword ? (
+                  <>
+                    <CheckCircle2 size={14} strokeWidth={2} />
+                    <span>Passwords match</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle size={14} strokeWidth={2} />
+                    <span>Passwords do not match. Enter the correct password.</span>
+                  </>
+                )}
+              </div>
+            )}
+            {fieldErrors.confirmPassword && form.confirmPassword.length === 0 && (
               <div className="auth-field-err">
                 {fieldErrors.confirmPassword}
               </div>
@@ -434,6 +514,12 @@ export default function SignupPage() {
           )}
         </button>
       </form>
+
+      <GoogleAuthButton
+        label="Sign up with Google"
+        redirectTo={redirectTo}
+        onError={setError}
+      />
 
       <p className="auth-switch-text">
         Already have an account?{" "}

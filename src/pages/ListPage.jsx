@@ -1,7 +1,8 @@
 import { useState, useRef } from "react";
 import { Plus, X, ArrowLeft, ArrowRight, CheckCircle2, Lock, Package, Loader2 } from "lucide-react";
 import { useApp, useAuth } from "../context/AuthContext";
-import { compressImageFile } from "../utils/compressImage";
+import { compressImageFile, compressImageToBlob } from "../utils/compressImage";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 const CATS = [
   "Electronics",
@@ -32,6 +33,8 @@ export default function ListPage({ navigate, openAuth }) {
   });
   const [images, setImages] = useState([]);
   const [compressing, setCompressing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState(false);
 
@@ -54,8 +57,18 @@ export default function ListPage({ navigate, openAuth }) {
 
     for (const file of files.slice(0, remaining)) {
       try {
-        const compressed = await compressImageFile(file);
-        nextImages.push(compressed);
+        if (isSupabaseConfigured) {
+          const { blob, contentType, ext } = await compressImageToBlob(file);
+          nextImages.push({
+            blob,
+            contentType,
+            ext,
+            previewUrl: URL.createObjectURL(blob),
+          });
+        } else {
+          const compressed = await compressImageFile(file);
+          nextImages.push(compressed);
+        }
       } catch (err) {
         failedMessages.push(err?.message || `${file.name}: Could not process image.`);
       }
@@ -71,7 +84,13 @@ export default function ListPage({ navigate, openAuth }) {
   };
 
   const removeImage = (idx) => {
-    setImages((prev) => prev.filter((_, i) => i !== idx));
+    setImages((prev) => {
+      const target = prev[idx];
+      if (target && typeof target === "object" && target.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((_, i) => i !== idx);
+    });
   };
 
   const moveImage = (from, to) => {
@@ -143,35 +162,52 @@ export default function ListPage({ navigate, openAuth }) {
     return Object.keys(e).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
     if (!validate()) return;
 
-    addItem({
-      title: form.title.trim(),
-      category: form.category,
-      description: form.description.trim(),
-      price: Number(form.price),
-      deposit: Number(form.deposit),
-      city: form.city.trim(),
-      condition: form.condition,
-      availableFrom: form.availableFrom || null,
-      images,
-      image: images[0] || null,
-    });
+    setSubmitting(true);
+    try {
+      await addItem({
+        title: form.title.trim(),
+        category: form.category,
+        description: form.description.trim(),
+        price: Number(form.price),
+        deposit: Number(form.deposit),
+        city: form.city.trim(),
+        condition: form.condition,
+        availableFrom: form.availableFrom || null,
+        images,
+        image:
+          typeof images[0] === "string"
+            ? images[0]
+            : images[0]?.previewUrl || null,
+      });
 
-    setSuccess(true);
-    setForm({
-      title: "",
-      category: "Electronics",
-      description: "",
-      price: "",
-      deposit: "",
-      city: user?.city || "",
-      condition: "Good",
-      availableFrom: "",
-    });
-    setImages([]);
+      images.forEach((img) => {
+        if (img && typeof img === "object" && img.previewUrl) {
+          URL.revokeObjectURL(img.previewUrl);
+        }
+      });
+
+      setSuccess(true);
+      setForm({
+        title: "",
+        category: "Electronics",
+        description: "",
+        price: "",
+        deposit: "",
+        city: user?.city || "",
+        condition: "Good",
+        availableFrom: "",
+      });
+      setImages([]);
+    } catch (err) {
+      setSubmitError(err?.message || "Could not publish listing. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (success) {
@@ -304,13 +340,15 @@ export default function ListPage({ navigate, openAuth }) {
               Photos (up to 4)
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {images.map((src, i) => (
+              {images.map((src, i) => {
+                const imgSrc = typeof src === "string" ? src : src?.previewUrl;
+                return (
                 <div
                   key={i}
                   className="relative aspect-square overflow-hidden rounded-md border border-[#09090B] bg-[#F8FAFC]"
                 >
                   <img
-                    src={src}
+                    src={imgSrc}
                     alt={`Listing preview ${i + 1}`}
                     className="h-full w-full object-cover"
                   />
@@ -345,7 +383,8 @@ export default function ListPage({ navigate, openAuth }) {
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
 
               {images.length < MAX_IMAGES && (
                 <button
@@ -451,12 +490,22 @@ export default function ListPage({ navigate, openAuth }) {
             </div>
           </div>
 
+          {submitError && (
+            <div className="qr-alert-error" role="alert">
+              {submitError}
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={compressing}
+            disabled={compressing || submitting}
             className="w-full h-11 rounded-md bg-[#09090B] text-white text-sm font-semibold hover:bg-[#27272A] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
-            {compressing ? "Processing photos..." : "Publish Listing"}
+            {compressing
+              ? "Processing photos..."
+              : submitting
+                ? "Publishing..."
+                : "Publish Listing"}
           </button>
         </form>
       </div>
