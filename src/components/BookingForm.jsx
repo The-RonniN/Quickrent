@@ -10,8 +10,10 @@ import {
   Check,
   Package,
   AlertCircle,
+  Loader2,
 } from "lucide-react";
 import { useAuth, useApp } from "../context/AuthContext";
+import { isRazorpayConfigured, openRazorpayCheckout } from "../utils/razorpay";
 
 const DELIVERY_FEE = 99;
 const DELIVERY_SLOTS = [
@@ -34,6 +36,8 @@ export default function BookingForm({ item, onClose, onSuccess }) {
   const [step, setStep] = useState(1);
   const [imgFailed, setImgFailed] = useState(false);
   const [agreedToPolicy, setAgreedToPolicy] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
   const [errors, setErrors] = useState({});
   const [form, setForm] = useState({
     startDate: today,
@@ -121,7 +125,8 @@ export default function BookingForm({ item, onClose, onSuccess }) {
     }
   };
 
-  const handlePayNow = () => {
+  const handlePayNow = async () => {
+    setPaymentError("");
     if (!validateStep1()) {
       setStep(1);
       return;
@@ -138,47 +143,80 @@ export default function BookingForm({ item, onClose, onSuccess }) {
       return;
     }
 
+    const receiptSuffix = Math.random().toString(36).slice(2, 8).toUpperCase();
+    const receiptId = `QR-${receiptSuffix}`;
     const invoiceNumber = `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
-    const receipt = rentItem({
-      invoiceNumber,
-      itemId: item.id,
-      itemTitle: item.title,
-      itemCategory: item.category,
-      itemCity: item.city,
-      itemCondition: item.condition,
-      itemPrice: pricePerDay,
-      itemOwnerId: item.ownerId,
-      ownerName: item.ownerName || "QuickRent Partner",
-      startDate: form.startDate,
-      endDate: form.endDate,
-      days,
-      totalPrice: rentTotal,
-      deliveryFee,
-      platformFee,
-      deposit,
-      grandTotal,
-      message: form.message.trim(),
-      renterName: form.name.trim(),
-      renterEmail: form.email.trim(),
-      renterPhone: form.phone,
-      deliveryMethod: form.deliveryMethod,
-      deliverySlot:
-        form.deliveryMethod === "delivery" ? form.deliverySlot : "Coordinate with owner",
-      deliveryAddress:
-        form.deliveryMethod === "delivery"
-          ? {
-              line: form.addressLine.trim(),
-              landmark: form.landmark.trim(),
-              city: form.city.trim(),
-              state: form.state.trim(),
-              pincode: form.pincode.trim(),
-            }
-          : null,
-      paymentId: `PAY_${String(Date.now()).slice(-10)}`,
-      paymentMethod: "Razorpay (Preview Mode)",
-      paymentStatus: "Paid",
-    });
-    onSuccess(receipt);
+
+    setPaying(true);
+    try {
+      let paymentId = `PAY_${String(Date.now()).slice(-10)}`;
+      let paymentOrderId = null;
+      let paymentMethod = "Razorpay (Preview Mode)";
+
+      if (isRazorpayConfigured) {
+        const result = await openRazorpayCheckout({
+          amountInRupees: grandTotal,
+          description: `${item.title} (${days} day${days > 1 ? "s" : ""})`,
+          customerName: form.name.trim(),
+          customerEmail: form.email.trim(),
+          customerPhone: form.phone,
+          receiptId,
+        });
+        paymentId = result.paymentId;
+        paymentOrderId = result.orderId;
+        paymentMethod = "Razorpay (Test Mode)";
+      }
+
+      const receipt = await rentItem({
+        receiptId,
+        invoiceNumber,
+        itemId: item.id,
+        itemTitle: item.title,
+        itemCategory: item.category,
+        itemCity: item.city,
+        itemCondition: item.condition,
+        itemPrice: pricePerDay,
+        itemOwnerId: item.ownerId,
+        ownerName: item.ownerName || "QuickRent Partner",
+        startDate: form.startDate,
+        endDate: form.endDate,
+        days,
+        totalPrice: rentTotal,
+        deliveryFee,
+        platformFee,
+        deposit,
+        grandTotal,
+        message: form.message.trim(),
+        renterName: form.name.trim(),
+        renterEmail: form.email.trim(),
+        renterPhone: form.phone,
+        deliveryMethod: form.deliveryMethod,
+        deliverySlot:
+          form.deliveryMethod === "delivery" ? form.deliverySlot : "Coordinate with owner",
+        deliveryAddress:
+          form.deliveryMethod === "delivery"
+            ? {
+                line: form.addressLine.trim(),
+                landmark: form.landmark.trim(),
+                city: form.city.trim(),
+                state: form.state.trim(),
+                pincode: form.pincode.trim(),
+              }
+            : null,
+        paymentId,
+        orderId: paymentOrderId,
+        paymentMethod,
+        paymentStatus: "paid",
+      });
+
+      if (receipt) {
+        onSuccess(receipt);
+      }
+    } catch (err) {
+      setPaymentError(err?.message || "Payment could not be completed. Please try again.");
+    } finally {
+      setPaying(false);
+    }
   };
 
   const coverImg = item.images?.[0] || item.image || null;
@@ -618,13 +656,23 @@ export default function BookingForm({ item, onClose, onSuccess }) {
                     <CreditCard size={20} className="text-[#09090B] shrink-0 mt-0.5" />
                     <div className="text-sm">
                       <p className="font-heading font-semibold text-[#111827]">
-                        Razorpay Checkout (Coming Soon)
+                        {isRazorpayConfigured
+                          ? "Razorpay Checkout (Test Mode)"
+                          : "Razorpay Checkout (Preview Mode)"}
                       </p>
                       <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
-                        Online gateway integration will be enabled next. Clicking{" "}
-                        <strong>Pay Now</strong> confirms your booking in preview
-                        mode and generates your downloadable Tax Invoice and
-                        Payment Receipt.
+                        {isRazorpayConfigured ? (
+                          <>
+                            Use test UPI <strong>success@razorpay</strong> or any
+                            test card. No real money is charged in Test Mode.
+                          </>
+                        ) : (
+                          <>
+                            Add <code>VITE_RAZORPAY_KEY_ID</code> to{" "}
+                            <code>.env</code> and restart the dev server to
+                            launch the live Razorpay Test popup.
+                          </>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -703,13 +751,24 @@ export default function BookingForm({ item, onClose, onSuccess }) {
               ) : (
                 <button
                   type="button"
+                  disabled={paying}
                   onClick={handlePayNow}
-                  className="px-7 py-2.5 text-sm font-semibold text-white bg-[#09090B] rounded-md hover:bg-gray-800 transition-colors tabular-nums"
+                  className="inline-flex items-center gap-2 px-7 py-2.5 text-sm font-semibold text-white bg-[#09090B] rounded-md hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors tabular-nums"
                 >
-                  Pay Now ₹{grandTotal}
+                  {paying && <Loader2 size={16} className="animate-spin" />}
+                  <span>
+                    {paying ? "Opening Razorpay..." : `Pay Now ₹${grandTotal}`}
+                  </span>
                 </button>
               )}
             </div>
+
+            {paymentError && step === 3 && (
+              <div className="mt-4 qr-alert-error flex items-start gap-2" role="alert">
+                <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                <span>{paymentError}</span>
+              </div>
+            )}
           </div>
 
           {/* Right: Sticky Order Summary */}

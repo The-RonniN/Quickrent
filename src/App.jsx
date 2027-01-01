@@ -673,11 +673,83 @@ export default function App() {
   );
 
   const rentItem = useCallback(
-    (rentalData) => {
-      const receiptSuffix = Math.random()
-        .toString(36)
-        .slice(2, 8)
-        .toUpperCase();
+    async (rentalData) => {
+      const receiptId =
+        rentalData.receiptId ||
+        `QR-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+      if (isSupabaseConfigured && supabase && user?.id) {
+        const { data: created, error } = await supabase
+          .from("rentals")
+          .insert({
+            item_id: rentalData.itemId,
+            renter_id: user.id,
+            owner_id: rentalData.itemOwnerId,
+            receipt_id: receiptId,
+            invoice_number: rentalData.invoiceNumber,
+            start_date: rentalData.startDate,
+            end_date: rentalData.endDate,
+            days: Number(rentalData.days),
+            item_title: rentalData.itemTitle,
+            item_category: rentalData.itemCategory,
+            item_condition: rentalData.itemCondition,
+            item_city: rentalData.itemCity,
+            daily_rate: Number(rentalData.itemPrice),
+            rent_total: Number(rentalData.totalPrice),
+            delivery_fee: Number(rentalData.deliveryFee || 0),
+            platform_fee: Number(rentalData.platformFee || 0),
+            deposit: Number(rentalData.deposit || 0),
+            grand_total: Number(rentalData.grandTotal),
+            delivery_method: rentalData.deliveryMethod,
+            delivery_slot: rentalData.deliverySlot || null,
+            delivery_address: rentalData.deliveryAddress || null,
+            renter_name: rentalData.renterName || user.name,
+            renter_email: rentalData.renterEmail || user.email,
+            renter_phone: rentalData.renterPhone || user.phone || "0000000000",
+            owner_name: rentalData.ownerName || "QuickRent Partner",
+            notes: rentalData.message || null,
+            status: "active",
+            payment_status: "paid",
+            payment_method: rentalData.paymentMethod || "Razorpay (Test Mode)",
+            razorpay_order_id: rentalData.orderId || null,
+            razorpay_payment_id: rentalData.paymentId || null,
+          })
+          .select("*")
+          .single();
+
+        if (error || !created) {
+          throw new Error(
+            error?.message ||
+              "Payment succeeded, but saving the booking failed. Contact support with your Payment ID."
+          );
+        }
+
+        // Update item availability (best-effort; owner RLS may restrict cross-user update)
+        await supabase
+          .from("items")
+          .update({
+            is_available: false,
+            rented_till: rentalData.endDate,
+          })
+          .eq("id", rentalData.itemId);
+
+        const mapped = mapRental(created);
+        setRentals((prev) => [mapped, ...prev]);
+        setItems((prev) =>
+          prev.map((it) =>
+            String(it.id) === String(rentalData.itemId)
+              ? {
+                  ...it,
+                  isAvailable: false,
+                  rentedTill: rentalData.endDate,
+                  rentCount: (it.rentCount || 0) + 1,
+                }
+              : it
+          )
+        );
+        return mapped;
+      }
+
       const newRental = {
         ...rentalData,
         id: Date.now(),
@@ -687,7 +759,7 @@ export default function App() {
         renterPhone: rentalData.renterPhone || user?.phone,
         status: "active",
         createdAt: new Date().toISOString(),
-        receiptId: `QR-${receiptSuffix}`,
+        receiptId,
       };
       setRentals((prev) => [newRental, ...prev]);
       setItems((prev) =>
