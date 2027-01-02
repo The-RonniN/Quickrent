@@ -16,27 +16,6 @@ import { useAuth } from "../context/AuthContext";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { mapProfile } from "../lib/mappers";
 
-const ACCOUNTS_KEY = "qr_accounts";
-
-function getAccounts() {
-  try {
-    return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAccount(account) {
-  try {
-    const filtered = getAccounts().filter(
-      (a) => a.email?.toLowerCase() !== account.email.toLowerCase()
-    );
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([...filtered, account]));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 export default function SignupPage() {
   const { handleSignup } = useAuth();
   const routerNavigate = useNavigate();
@@ -103,54 +82,34 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
-      if (isSupabaseConfigured && supabase) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: trimmedEmail,
-          password: form.password,
-          options: {
-            data: {
-              full_name: form.name.trim(),
-              phone: form.phone,
-              city: form.city.trim(),
-              role: form.role,
-            },
-          },
-        });
-        if (signUpError) {
-          setError(signUpError.message || "Could not create account.");
-          return;
-        }
-        if (!data.session) {
-          setConfirmationMsg(
-            `Account created! Check ${trimmedEmail} to verify your email, then log in.`
-          );
-          return;
-        }
-        handleSignup(mapProfile(null, data.user));
-        routerNavigate(redirectTo, { replace: true });
+      if (!isSupabaseConfigured || !supabase) {
+        setError("Authentication is not configured. Check your .env keys.");
         return;
       }
 
-      const existing = getAccounts().find(
-        (a) => a.email?.toLowerCase() === trimmedEmail
-      );
-      if (existing) {
-        setError("An account with this email already exists. Please log in.");
-        return;
-      }
-
-      const newUser = {
-        id: Date.now(),
-        role: form.role,
-        name: form.name.trim(),
-        phone: form.phone,
+      const { data, error: signUpError } = await supabase.auth.signUp({
         email: trimmedEmail,
-        city: form.city.trim(),
-        joinedDate: new Date().toLocaleDateString("en-IN"),
-      };
-      // Local account store fallback until .env keys are added
-      saveAccount({ ...newUser, password: form.password });
-      handleSignup(newUser);
+        password: form.password,
+        options: {
+          data: {
+            full_name: form.name.trim(),
+            phone: form.phone,
+            city: form.city.trim(),
+            role: form.role,
+          },
+        },
+      });
+      if (signUpError) {
+        setError(signUpError.message || "Could not create account.");
+        return;
+      }
+      if (!data.session) {
+        setConfirmationMsg(
+          `Account created! Check ${trimmedEmail} to verify your email, then log in.`
+        );
+        return;
+      }
+      handleSignup(mapProfile(null, data.user));
       routerNavigate(redirectTo, { replace: true });
     } finally {
       setLoading(false);

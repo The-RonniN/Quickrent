@@ -8,20 +8,6 @@ import { useAuth } from "../context/AuthContext";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { mapProfile } from "../lib/mappers";
 
-const ACCOUNTS_KEY = "qr_accounts";
-
-function findAccount(email) {
-  try {
-    const accounts = JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || [];
-    return (
-      accounts.find((a) => a.email?.toLowerCase() === email.toLowerCase()) ||
-      null
-    );
-  } catch {
-    return null;
-  }
-}
-
 export default function LoginPage() {
   const { handleLogin } = useAuth();
   const routerNavigate = useNavigate();
@@ -60,42 +46,29 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      if (isSupabaseConfigured && supabase) {
-        const { data, error: signInError } =
-          await supabase.auth.signInWithPassword({
-            email: trimmedEmail,
-            password,
-          });
-        if (signInError) {
-          setError(signInError.message || "Incorrect email or password.");
-          return;
-        }
-        const { data: profileRow } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", data.user.id)
-          .maybeSingle();
+      if (!isSupabaseConfigured || !supabase) {
+        setError("Authentication is not configured. Check your .env keys.");
+        return;
+      }
 
-        handleLogin(mapProfile(profileRow, data.user), {
-          remember: rememberMe,
+      const { data, error: signInError } =
+        await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
         });
-        routerNavigate(redirectTo, { replace: true });
+      if (signInError) {
+        setError(signInError.message || "Incorrect email or password.");
         return;
       }
+      const { data: profileRow } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", data.user.id)
+        .maybeSingle();
 
-      const account = findAccount(trimmedEmail);
-      if (!account) {
-        setError("No account found with this email. Please sign up first.");
-        return;
-      }
-      if (account.password !== password) {
-        setError("Incorrect email or password. Please try again.");
-        return;
-      }
-
-      const { password: _unusedPassword, ...safeUser } = account;
-      void _unusedPassword;
-      handleLogin(safeUser, { remember: rememberMe });
+      handleLogin(mapProfile(profileRow, data.user), {
+        remember: rememberMe,
+      });
       routerNavigate(redirectTo, { replace: true });
     } finally {
       setLoading(false);

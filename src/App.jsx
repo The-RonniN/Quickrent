@@ -90,156 +90,6 @@ function safeWriteStorage(key, value) {
   }
 }
 
-function getDemoItems() {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: 1,
-      title: "Sony A7 III Mirrorless Camera",
-      category: "Electronics",
-      price: 800,
-      deposit: 5000,
-      city: "Pune",
-      condition: "Excellent",
-      description:
-        "Full-frame mirrorless camera with 28-70mm kit lens, 2 batteries, and carry bag. Ideal for events, weddings, and travel shoots.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Rahul Sharma",
-      createdAt: now,
-      rentCount: 24,
-      rating: "4.8",
-    },
-    {
-      id: 2,
-      title: "Royal Enfield Classic 350",
-      category: "Vehicles",
-      price: 600,
-      deposit: 3000,
-      city: "Mumbai",
-      condition: "Good",
-      description:
-        "Well-maintained Classic 350 for city rides and weekend getaways. Two helmets included. Fuel not included.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Priya Nair",
-      createdAt: now,
-      rentCount: 18,
-      rating: "4.6",
-    },
-    {
-      id: 3,
-      title: "Pro DJ Sound & Lighting Setup",
-      category: "Party & Events",
-      price: 1500,
-      deposit: 8000,
-      city: "Pune",
-      condition: "Excellent",
-      description:
-        "Complete party rig with 2 powered speakers, mixer, wireless mic, and LED uplights. Ready for house parties or small events.",
-      isAvailable: false,
-      rentedTill: "2026-12-31",
-      ownerId: 0,
-      ownerName: "Aryan Mehta",
-      createdAt: now,
-      rentCount: 31,
-      rating: "4.9",
-    },
-    {
-      id: 4,
-      title: "6-Person Waterproof Camping Tent",
-      category: "Sports & Outdoor",
-      price: 400,
-      deposit: 2000,
-      city: "Nashik",
-      condition: "Good",
-      description:
-        "Spacious dome tent with rainfly, groundsheet, and stakes. Great for treks, lakeside camping, and family trips.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Sneha Patil",
-      createdAt: now,
-      rentCount: 15,
-      rating: "4.5",
-    },
-    {
-      id: 5,
-      title: "18V Cordless Power Drill Kit",
-      category: "Tools & Equipment",
-      price: 200,
-      deposit: 1000,
-      city: "Pune",
-      condition: "Good",
-      description:
-        "Heavy-duty cordless drill with 30-piece bit set, charger, and hard case. Perfect for DIY projects and home repairs.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Vikram Singh",
-      createdAt: now,
-      rentCount: 9,
-      rating: "4.3",
-    },
-    {
-      id: 6,
-      title: 'MacBook Pro 14" (M3 Pro)',
-      category: "Electronics",
-      price: 1200,
-      deposit: 10000,
-      city: "Bangalore",
-      condition: "Excellent",
-      description:
-        "18GB RAM, 512GB SSD, MagSafe charger included. Great for short-term developer, design, or video-editing gigs.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Ananya Rao",
-      createdAt: now,
-      rentCount: 20,
-      rating: "4.7",
-    },
-    {
-      id: 7,
-      title: "Modern 5-Seater Sofa Set",
-      category: "Furniture & Appliances",
-      price: 500,
-      deposit: 4000,
-      city: "Pune",
-      condition: "Good",
-      description:
-        "Comfortable 3+1+1 fabric sofa set ideal for short-term furnished apartments, staging, or hosting guests.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Rahul Sharma",
-      createdAt: now,
-      rentCount: 7,
-      rating: "4.2",
-    },
-    {
-      id: 8,
-      title: "GoPro Hero 12 Creator Bundle",
-      category: "Electronics",
-      price: 500,
-      deposit: 3000,
-      city: "Goa",
-      condition: "Excellent",
-      description:
-        "Waterproof 5.3K action camera with chest mount, floating grip, extra battery, and 128GB microSD card.",
-      isAvailable: true,
-      rentedTill: null,
-      ownerId: 0,
-      ownerName: "Priya Nair",
-      createdAt: now,
-      rentCount: 28,
-      rating: "4.9",
-    },
-  ];
-}
-
 export default function App() {
   const routerNavigate = useNavigate();
   const location = useLocation();
@@ -252,15 +102,12 @@ export default function App() {
     location.pathname === "/forgot-password" ||
     location.pathname === "/reset-password";
 
-  const [selectedItem, setSelectedItem] = useState(null);
   const [user, setUser] = useState(() =>
     isSupabaseConfigured ? null : readStoredUser()
   );
-  const [items, setItems] = useState(() => {
-    if (isSupabaseConfigured) return [];
-    const saved = safeReadStorage("qr_items", []);
-    return Array.isArray(saved) && saved.length > 0 ? saved : getDemoItems();
-  });
+  const [items, setItems] = useState(() =>
+    isSupabaseConfigured ? [] : safeReadStorage("qr_items", [])
+  );
   const [rentals, setRentals] = useState(() =>
     isSupabaseConfigured ? [] : safeReadStorage("qr_rentals", [])
   );
@@ -807,8 +654,7 @@ export default function App() {
   );
 
   const navigate = useCallback(
-    (page, item = null) => {
-      setSelectedItem(item);
+    (page) => {
       const targetPath = PAGE_TO_PATH[page] || "/";
       routerNavigate(targetPath);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -851,7 +697,6 @@ export default function App() {
             rentItem,
             updateRentalStatus,
             toggleWishlist,
-            selectedItem,
           }}
         >
           <div
